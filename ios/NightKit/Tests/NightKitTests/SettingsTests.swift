@@ -23,6 +23,15 @@ import Foundation
     #expect(st.dirtyCount == 1)
   }
 
+  @Test func aWakeTimeThatIsNoClockTimeStillRingsAtTheDefaultNeverNotAtAll() throws {
+    // a synced record is outside data: "25:99" made an alarm no date matches, so none was set
+    for bad in ["25:99", "7", "", "ab:cd", "06:60"] {
+      var s = AppSettings(); s.wake = bad
+      #expect(s.alarmSettings == AlarmSettings(on: true, smart: true, hour: 6, minute: 45), "\(bad)")
+      #expect(AlarmPlan.make(s.alarmSettings, from: t0) != nil, "\(bad)")
+    }
+  }
+
   @Test func theAlarmAsItWasKeptBeforeIsAdoptedOnceAndNeverOverTheServers() async throws {
     // before the settings were synced the app kept the alarm on its own: that moves in, as the oldest
     // edit there is, so anything the server has wins

@@ -21,10 +21,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     ts = Int64((try? c.decodeIfPresent(Double.self, forKey: .ts)) ?? 0)
   }
 
-  /// Tonight's alarm, for the night engine.
+  /// Tonight's alarm, for the night engine. A wake time that is no clock time (it came from the
+  /// server) rings at 06:45: an alarm at a wrong time beats none.
   public var alarmSettings: AlarmSettings {
     let hm = wake.split(separator: ":").compactMap { Int($0) }
-    return AlarmSettings(on: alarm, smart: smart, hour: hm.first ?? 6, minute: hm.count > 1 ? hm[1] : 45)
+    let ok = hm.count == 2 && (0..<24).contains(hm[0]) && (0..<60).contains(hm[1])
+    return AlarmSettings(on: alarm, smart: smart, hour: ok ? hm[0] : 6, minute: ok ? hm[1] : 45)
   }
 }
 
