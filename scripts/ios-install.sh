@@ -47,6 +47,11 @@ xcodebuild -project MySleepNight.xcodeproj -scheme MySleepNight -configuration R
   DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$(date +%Y%m%d%H%M)" build -quiet
 echo "== install"
 xcrun devicectl device install app --device "$DEVICE" build/device/Build/Products/Release-iphoneos/MySleepNight.app
+# opened once at once: the reminders the old install scheduled (iOS keeps them over a reinstall) are
+# scheduled again for the new expiry, or "mySleep stops tomorrow" still comes (30 November, 20:00,
+# after a reinstall at 19:12). A locked phone refuses: then they are put right when it is next opened.
+xcrun devicectl device process launch --device "$DEVICE" hu.szakos.mysleep.night >/dev/null 2>&1 \
+  || echo "Open mySleep once on the phone: its reminders still speak of the old install until then."
 # the real expiry: what the app itself shows, from the profile it was signed with
 EXP=$(security cms -D -i build/device/Build/Products/Release-iphoneos/MySleepNight.app/embedded.mobileprovision | plutil -extract ExpirationDate raw - 2>/dev/null)
 echo "Installed. It runs until $(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$EXP" '+%A %d %B %H:%M' 2>/dev/null || echo "$EXP"): install again before then."
