@@ -21,7 +21,7 @@ Generated from `git ls-files` (build output, lock files, binaries, assets and da
 `server.test.js`, `status.test.js`
 
 ## docs/dev
-`ALGS_MASTER_PROMPT.md`, `MVP.md`, `NATIVE_PLAN.md`, `SERVER_MASTER_PROMPT.md`, `SOUND_ANALYSIS.md`, `design-draft-v2.html`, `design-draft.html`, `structure-options.html`
+`ALGS_MASTER_PROMPT.md`, `FIRKA_PLAYBOOK.md`, `MVP.md`, `NATIVE_PLAN.md`, `SERVER_MASTER_PROMPT.md`, `SOUND_ANALYSIS.md`, `SWIFT_PORT.md`, `design-draft-v2.html`, `design-draft.html`, `structure-options.html`
 
 ## ios/MySleepNight
 `AlarmController.swift`, `Info.plist`, `JournalScreen.swift`, `LiveCardController.swift`, `MySleepNightApp.swift`, `NightData.swift`, `NightEngine.swift`, `NightPictures.swift`, `NightViews.swift`, `Notifier.swift`, `ReportScreen.swift`, `ServerLink.swift`, `SettingsTab.swift`, `TonightTab.swift`, `TrendsScreen.swift`

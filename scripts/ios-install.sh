@@ -28,10 +28,13 @@ fi
 # fresh ones and the 7 days start again.
 if [ "${RENEW:-}" = 1 ]; then
   PROFILES="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  # beside the folder, not in it: Xcode reads every entry inside as a profile and complains of a folder
+  mkdir -p "$PROFILES.old"
+  if [ -d "$PROFILES/old" ]; then mv "$PROFILES/old/"* "$PROFILES.old/" 2>/dev/null || true; rmdir "$PROFILES/old" 2>/dev/null || true; fi
   for f in "$PROFILES"/*.mobileprovision; do
     [ -e "$f" ] || continue
     if security cms -D -i "$f" 2>/dev/null | grep -q "hu.szakos.mysleep"; then
-      mkdir -p "$PROFILES/old"; mv "$f" "$PROFILES/old/"
+      mv "$f" "$PROFILES.old/"
     fi
   done
 fi
