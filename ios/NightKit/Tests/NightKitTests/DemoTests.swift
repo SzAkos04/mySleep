@@ -25,6 +25,6 @@ import Foundation
     let s = NightState.demo(now: now)
     #expect(s.reportView("2026-11-22")?.sounds.isEmpty == false)
     #expect(s.journalView(s.startMonth(now: now), selected: nil, now: now).selected != nil)
-    #expect(s.trendsView(days: 7).scores?.count == 7 && s.trendsView(days: 30).snoring != nil)
+    #expect(s.trendsView(days: 7, now: now).scores?.count == 7 && s.trendsView(days: 30, now: now).snoring != nil)
   }
 }

@@ -158,7 +158,7 @@ public final class NightStore {
   public func report(_ id: String) -> ReportView? { state.reportView(id) }
   public func startMonth(now: Date) -> MonthID { state.startMonth(now: now) }
   public func journal(_ month: MonthID, selected: String?, now: Date) -> JournalView? { state.journalView(month, selected: selected, now: now) }
-  public func trends(days: Int) -> TrendsView? { state.trendsView(days: days) }
+  public func trends(days: Int, now: Date) -> TrendsView? { state.trendsView(days: days, now: now) }
 }
 
 /// When to sync again while the app is open (seconds), after how the last one went; nil: not until

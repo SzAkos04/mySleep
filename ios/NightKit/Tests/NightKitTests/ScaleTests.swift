@@ -22,7 +22,7 @@ import Foundation
     func ms(_ f: () throws -> Void) rethrows -> Double { let t = Date(); try f(); return Date().timeIntervalSince(t) * 1000 }
     let report = ms { _ = s.report("2026-10-29") }
     let journal = ms { _ = s.journal(s.startMonth(now: now), selected: nil, now: now) }
-    let trends = ms { _ = s.trends(days: 365) }
+    let trends = ms { _ = s.trends(days: 365, now: now) }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("scale-\(UUID().uuidString).json")
     defer { try? FileManager.default.removeItem(at: url) }
     let save = try ms { try s.write(to: url) }

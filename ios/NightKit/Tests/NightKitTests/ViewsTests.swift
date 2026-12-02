@@ -35,10 +35,10 @@ import Foundation
   }
 
   @Test func trends() throws {
-    let t = try #require(store().trends(days: 7))
+    let t = try #require(store().trends(days: 7, now: now))
     #expect(t.empty == nil && t.label == "This week" && t.kpis?.count == 4)
     #expect(t.scores?.count == 1 && t.hours?.first?.value == 165.5 && t.target?.label == "23:00–06:45")
-    #expect(NightStore().trends(days: 7)?.empty == "Trends start after a couple of nights.")
+    #expect(NightStore().trends(days: 7, now: now)?.empty == "Trends start after a couple of nights.")
   }
 }
 

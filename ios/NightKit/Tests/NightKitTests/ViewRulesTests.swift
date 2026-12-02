@@ -105,11 +105,11 @@ import Foundation
   let week = ["22", "23", "24", "25", "26", "27", "28"].enumerated().map { i, d in night("2026-10-" + d, 420 + Double(i) * 10) { if i == 3 { $0.snoreMin = 12 } } }
 
   @Test func trendsNothingToShowBeforeACoupleOfNights() {
-    #expect(V.state().trendsView(days: 7).empty == "Trends start after a couple of nights.")
+    #expect(V.state().trendsView(days: 7, now: now).empty == "Trends start after a couple of nights.")
   }
 
   @Test func aWeekTheAverageAndFourNumbersThenABarForEachNight() throws {
-    let v = V.state(week).trendsView(days: 7), sc = week.map(score)
+    let v = V.state(week).trendsView(days: 7, now: now), sc = week.map(score)
     #expect(v.label == "This week" && v.avg == JS.int(Double(sc.reduce(0, +)) / 7) && v.change == nil)
     #expect(v.kpis?.map(\.label) == ["asleep a night", "short of 8 h, in all", "asleep ± 0 min", "awake ± 0 min"])
     #expect(v.kpis?.first?.value == "7h 30m")
@@ -124,14 +124,37 @@ import Foundation
 
   @Test func comparedWithThePeriodBeforeNoSnoringChartWithoutSnoring() {
     let before = ["15", "16", "17", "18", "19", "20", "21"].map { V.night("2026-10-" + $0, 300) }
-    let v = V.state(before + week.map { var n = $0; n.snoreMin = 0; return n }).trendsView(days: 7)
+    let v = V.state(before + week.map { var n = $0; n.snoreMin = 0; return n }).trendsView(days: 7, now: now)
     #expect(v.change?.wholeMatch(of: /up \d+ on the week before/) != nil)
     #expect(v.snoring == nil)
   }
 
+  // The period by date, from the night going on now (audit 2026-12-02: "This week" was the last 7
+  // nights, whatever their dates: September's nights showed as this week's).
+  let september = ["01", "02", "03"].map { V.night("2026-09-" + $0, 400) }
+
+  @Test func anOldNightIsNotThisWeeksAndAnEmptyWeekSaysSo() {
+    let v = V.state(september).trendsView(days: 7, now: now)   // now: 29 October, morning
+    #expect(v.empty == "No nights this week yet." && v.scores == nil)
+  }
+
+  @Test func aSparseWeekShowsOnlyItsNightsComparedWithTheWeekBefore() {
+    let v = V.state(september + [V.night("2026-10-24", 420), V.night("2026-10-27", 450)]).trendsView(days: 7, now: now)
+    #expect(v.scores?.map(\.id) == ["2026-10-24", "2026-10-27"])
+    #expect(v.change == nil)   // nothing the week before: no comparison with September
+  }
+
+  // the first night in the period and the last one before it (tonight's id: 28 October)
+  @Test(arguments: [(7, "2026-10-22", "2026-10-21", "week"), (30, "2026-09-29", "2026-09-28", "month"), (365, "2025-10-29", "2025-10-28", "year")])
+  func thePeriodStartsWhereItShould(days: Int, first: String, before: String, period: String) {
+    let v = V.state([V.night(before, 300), V.night(first, 450), V.night("2026-10-28", 450)]).trendsView(days: days, now: now)
+    #expect(v.scores?.map(\.id) == [first, "2026-10-28"])
+    #expect(v.change?.hasSuffix("on the \(period) before") == true)
+  }
+
   @Test func aMonthLabelsTheMondaysWithTheirDate() {
     let many = (0..<14).map { V.night("2026-10-" + Clock.pad(15 + $0)) }
-    let v = V.state(many).trendsView(days: 30)
+    let v = V.state(many).trendsView(days: 30, now: now)
     #expect(v.label == "This month")
     #expect(v.scores?.map(\.label).filter { !$0.isEmpty } == ["19", "26"])   // the Mondays
   }

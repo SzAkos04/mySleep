@@ -151,14 +151,24 @@ extension NightState {
   }
 
   /// `days`: 7, 30 or 365.
-  public func trendsView(days: Int) -> TrendsView {
-    let all = list, L = Array(all.prefix(days))
-    guard let s = Score.summary(L, need: Score.need) else {
-      return TrendsView(empty: "Trends start after a couple of nights.", label: nil, avg: nil, change: nil, kpis: nil, scores: nil, hours: nil, snoring: nil, windows: nil, target: nil)
-    }
-    let chrono = Array(L.reversed()), scored = chrono.map(score)
-    let avg = meanScore(L) ?? 0, prev = meanScore(all.dropFirst(days).prefix(days))
+  /// The nights of the last `days` days by date, up to the night going on `now`, compared with the
+  /// `days` before them: a night from long ago is not this week's however few there are.
+  public func trendsView(days: Int, now: Date, calendar: Calendar = .current) -> TrendsView {
     let period = days == 7 ? "week" : days == 30 ? "month" : "year"
+    let tonight = Clock.nightId(Clock.ms(now), calendar: calendar)
+    func back(_ n: Int) -> String {
+      let p = tonight.split(separator: "-").compactMap { Int($0) }
+      let noon = calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12)) ?? now
+      return Clock.id(of: calendar.date(byAdding: .day, value: -n, to: noon) ?? noon, calendar: calendar)
+    }
+    let from = back(days - 1), before = back(2 * days - 1)
+    let all = list.filter { $0.id <= tonight }
+    let L = all.filter { $0.id >= from }, earlier = all.filter { $0.id < from && $0.id >= before }
+    func empty(_ text: String) -> TrendsView { TrendsView(empty: text, label: nil, avg: nil, change: nil, kpis: nil, scores: nil, hours: nil, snoring: nil, windows: nil, target: nil) }
+    if L.isEmpty && !all.isEmpty { return empty("No nights this \(period) yet.") }
+    guard let s = Score.summary(L, need: Score.need) else { return empty("Trends start after a couple of nights.") }
+    let chrono = Array(L.reversed()), scored = chrono.map(score)
+    let avg = meanScore(L) ?? 0, prev = meanScore(earlier)
     func label(_ n: NightRecord) -> String {
       let d = Self.dayOf(n.id), wd = (d.weekday ?? 1) - 1
       return chrono.count <= 7 ? Self.dayLetters[wd] : wd == 1 ? "\(d.day ?? 0)" : ""
