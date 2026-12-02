@@ -4,7 +4,7 @@ FROM node:22-alpine AS test
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY server.js status.js ./
+COPY server.js status.js Dockerfile ./
 COPY test/ ./test/
 COPY scripts/ ./scripts/
 RUN npm test

@@ -12,6 +12,8 @@ import path from 'node:path';
 const script = path.join(path.dirname(new URL(import.meta.url).pathname), '../../scripts/night-report.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mysleep-report-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+// a tool of the Mac's (scripts/ at the top of the repo): not in the API image, where these are skipped
+const skip = !fs.existsSync(script) && 'scripts/night-report.mjs is not here (the API image)';
 const report = (...args) => spawnSync('node', [script, '--in', ...args], { encoding: 'utf8' });
 const log = night => JSON.stringify({ night, start: Date.parse(night + 'T21:00:00Z'), final: true, env: { app: 'native' }, events: [[0, 'start', {}], [60000, 'finish', {}]] });
 function put(dir, name, text, age) {
@@ -20,7 +22,7 @@ function put(dir, name, text, age) {
   const t = new Date(Date.now() - age * 1000); fs.utimesSync(path.join(dir, name), t, t);
 }
 
-test('the newest server log is reported, not the note beside it nor a copy from the iPhone', () => {
+test('the newest server log is reported, not the note beside it nor a copy from the iPhone', { skip }, () => {
   const dir = path.join(tmp, 'debug');
   put(dir, 'uid1/2026-11-29.json', log('2026-11-29'), 300);
   put(dir, 'uid1/2026-11-30.json', log('2026-11-30'), 200);
@@ -36,7 +38,7 @@ test('the newest server log is reported, not the note beside it nor a copy from 
   assert.match(named.stdout, /== .*uid1\/2026-11-29\.json\n/);
 });
 
-test('no log, or none for the night named: said so, not a stack trace', () => {
+test('no log, or none for the night named: said so, not a stack trace', { skip }, () => {
   const empty = path.join(tmp, 'empty'); fs.mkdirSync(empty);
   const none = report(empty);
   assert.equal(none.status, 1);
