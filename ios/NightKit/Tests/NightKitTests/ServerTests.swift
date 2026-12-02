@@ -11,6 +11,12 @@ import Foundation
     #expect(link == .pair(Pairing(server: URL(string: "https://host.ts.net:8443")!, token: "abcdefghijklmnopqrstuvwxyz012345")))
   }
 
+  // and the profile, so the phone keeps each profile's nights apart (NightStore.use)
+  @Test func pairCarriesTheProfile() {
+    let link = AppLink.parse(URL(string: "mysleepnight://pair?server=https%3A%2F%2Fhost.ts.net%3A8443&token=abcdefghijklmnopqrstuvwxyz012345&profile=p1")!)
+    #expect(link == .pair(Pairing(server: URL(string: "https://host.ts.net:8443")!, token: "abcdefghijklmnopqrstuvwxyz012345", profile: "p1")))
+  }
+
   @Test func sleepCarriesTonightsAlarm() {
     #expect(AppLink.parse(URL(string: "mysleepnight://sleep?alarm=1&smart=0&wake=07%3A10")!) == .sleep(AlarmSettings(on: true, smart: false, hour: 7, minute: 10)))
     #expect(AppLink.parse(URL(string: "mysleepnight://sleep")!) == .sleep(nil))   // the app's own settings then

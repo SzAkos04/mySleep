@@ -9,9 +9,11 @@ public struct NightState: Codable, Equatable, Sendable {
   public var rev = 0
   public var dirty: [String: Bool] = [:]
   public var lastSynced: Double?
+  /// Whose nights these are (Pairing.owner); nil until paired.
+  public var owner: String?
 
   public init() {}
-  enum Keys: String, CodingKey { case nights, settings, rev, dirty, lastSynced }
+  enum Keys: String, CodingKey { case nights, settings, rev, dirty, lastSynced, owner }
   public init(from d: Decoder) throws {
     let c = try d.container(keyedBy: Keys.self)
     nights = try c.decode([String: NightRecord].self, forKey: .nights)
@@ -19,6 +21,7 @@ public struct NightState: Codable, Equatable, Sendable {
     rev = (try? c.decodeIfPresent(Double.self, forKey: .rev)).flatMap { $0.map { Int($0) } } ?? 0
     dirty = try c.decode([String: Bool].self, forKey: .dirty)
     lastSynced = try? c.decodeIfPresent(Double.self, forKey: .lastSynced)
+    owner = try? c.decodeIfPresent(String.self, forKey: .owner)
   }
 }
 

@@ -5,10 +5,14 @@ import Foundation
 public struct Pairing: Codable, Equatable, Sendable {
   public let server: URL
   public let token: String
-  public init(server: URL, token: String) { self.server = server; self.token = token }
+  /// The profile on the server the token is for (the link's `profile`); nil in links before 2 Dec 2026.
+  public let profile: String?
+  public init(server: URL, token: String, profile: String? = nil) { self.server = server; self.token = token; self.profile = profile }
+  /// Whose nights the phone holds while paired so: a new token for the same profile is the same owner.
+  public var owner: String { server.absoluteString + "#" + (profile ?? "") }
 }
 
-/// The links that open mySleep: mysleepnight://pair?server&token (scripts/pair.sh), and Sleep,
+/// The links that open mySleep: mysleepnight://pair?server&token&profile (scripts/pair.sh), and Sleep,
 /// mysleepnight://sleep?alarm&smart&wake. Anything else is ignored.
 public enum AppLink: Equatable, Sendable {
   case pair(Pairing)
@@ -21,7 +25,7 @@ public enum AppLink: Equatable, Sendable {
     case "pair":
       guard let s = q["server"], let server = URL(string: s), ["https", "http"].contains(server.scheme), server.host != nil,
             let token = q["token"], token.count >= 20 else { return nil }
-      return .pair(Pairing(server: server, token: token))
+      return .pair(Pairing(server: server, token: token, profile: q["profile"].flatMap { $0.isEmpty ? nil : $0 }))
     case "sleep":
       let hm = (q["wake"] ?? "").split(separator: ":").compactMap { Int($0) }
       guard hm.count == 2, (0..<24).contains(hm[0]), (0..<60).contains(hm[1]) else { return .sleep(nil) }

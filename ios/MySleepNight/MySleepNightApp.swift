@@ -15,7 +15,10 @@ import SwiftUI
         // links open this app: to pair it (scripts/pair.sh), and to start a night (mysleepnight://sleep)
         .onOpenURL { url in
           switch AppLink.parse(url) {
-          case .pair(let p)?: server.pair(p); Task { await data.refresh(pairing: p) }
+          case .pair(let p)?:
+            // the nights here first become that profile's, so another's never go up to it
+            guard data.use(p) else { break }
+            server.pair(p); Task { await data.refresh(pairing: p) }
           case .sleep(let s)?:
             if let s { data.saveAlarm(s) }
             if engine.night == nil { Task { try? await engine.start(data.settings.alarmSettings) } }

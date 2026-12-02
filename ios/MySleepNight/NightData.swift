@@ -41,6 +41,16 @@ import Foundation
     ["alarmOn", "smart", "wakeHour", "wakeMinute"].forEach(d.removeObject(forKey:))
   }
 
+  /// Paired with `p`: the nights here become its profile's, another's go on the shelf with their logs
+  /// (NightStore.use). False: they could not be put aside, so the pairing must not go ahead.
+  func use(_ p: Pairing) -> Bool {
+    if Demo.on { return true }
+    do { try store.use(p, shelf: file.deletingLastPathComponent().appendingPathComponent("profiles"), logs: NightEngine.documents) }
+    catch { return false }
+    persist()
+    return true
+  }
+
   /// A change to the settings, sent up a moment later (a run of edits is one sync).
   func change(_ edit: (inout AppSettings) -> Void) {
     store.change(now: Date(), edit)

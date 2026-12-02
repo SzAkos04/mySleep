@@ -51,6 +51,8 @@ const tokenOf = out => {
   const u = new URL(out.trim());
   assert.equal(u.protocol, 'mysleepnight:');
   assert.equal(u.searchParams.get('server'), ORIGIN);
+  // the profile, so the phone keeps each profile's nights apart
+  assert.ok(users().some(p => p.id === u.searchParams.get('profile')), 'the link names the profile');
   return u.searchParams.get('token');
 };
 const sync = (token, changes = [], since = 0) => fetch(base + '/api/sync', {

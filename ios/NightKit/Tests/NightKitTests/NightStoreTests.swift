@@ -173,6 +173,84 @@ import Foundation
     #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("nights.unreadable-1000000.json").path))
   }
 
+  // Pairing again with another profile (audit 2026-12-02: the night not yet sent, and the log not yet
+  // uploaded, went up into the new profile, from the old one's rev). Each profile's nights, rev and
+  // logs are its own; the other's wait on the shelf until it is paired again.
+  struct Phone {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("profiles-\(UUID().uuidString)")
+    var shelf: URL { dir.appendingPathComponent("profiles") }
+    var logs: URL { dir.appendingPathComponent("Documents") }
+    init() throws { try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true) }
+    func log(_ name: String) throws { try Data("{}".utf8).write(to: logs.appendingPathComponent(name)) }
+    func has(_ name: String) -> Bool { FileManager.default.fileExists(atPath: logs.appendingPathComponent(name).path) }
+  }
+  let a = Pairing(server: URL(string: "https://sleep.example.test:8443")!, token: String(repeating: "a", count: 32), profile: "profileA")
+  let b = Pairing(server: URL(string: "https://sleep.example.test:8443")!, token: String(repeating: "b", count: 32), profile: "profileB")
+
+  @Test func anotherProfileOnTheSameServerGetsNoneOfThisOnesNightsRevOrLogs() async throws {
+    let phone = try Phone(); defer { try? FileManager.default.removeItem(at: phone.dir) }
+    let s = NightStore(), server = Server()
+    try s.use(a, shelf: phone.shelf, logs: phone.logs)
+    server.reply = #"{"rev":7,"changes":[]}"#
+    _ = await s.sync(now: t0, send: server.send)
+    s.saveNight(night("2026-12-01", asleep: 400), now: t0)   // not sent yet: offline
+    try phone.log("2026-12-01_1.json")                       // not uploaded yet
+    try s.use(b, shelf: phone.shelf, logs: phone.logs)
+    server.reply = #"{"rev":3,"changes":[]}"#
+    _ = await s.sync(now: t0, send: server.send)
+    #expect(server.got.last?["since"] as? Int == 0)
+    #expect(server.changes.isEmpty)
+    #expect(s.state.nights.isEmpty && s.state.rev == 3)
+    #expect(!phone.has("2026-12-01_1.json"))   // not there for the uploader to send as B's
+    // A again: what it had not sent is still to send, from where it was, and its log is back
+    try s.use(a, shelf: phone.shelf, logs: phone.logs)
+    #expect(s.state.rev == 7 && s.dirtyCount == 1 && s.state.nights["2026-12-01"]?.asleepMin == 400)
+    #expect(phone.has("2026-12-01_1.json"))
+    try s.use(b, shelf: phone.shelf, logs: phone.logs)
+    #expect(s.state.rev == 3 && s.state.nights.isEmpty)
+  }
+
+  @Test func aNewTokenForTheSameProfileKeepsEverything() async throws {
+    let phone = try Phone(); defer { try? FileManager.default.removeItem(at: phone.dir) }
+    let s = NightStore(), server = Server()
+    try s.use(a, shelf: phone.shelf, logs: phone.logs)
+    server.reply = #"{"rev":7,"changes":[]}"#
+    _ = await s.sync(now: t0, send: server.send)
+    s.saveNight(night("2026-12-01", asleep: 400), now: t0)
+    try phone.log("2026-12-01_1.json")
+    let renewed = Pairing(server: a.server, token: String(repeating: "c", count: 32), profile: a.profile)
+    try s.use(renewed, shelf: phone.shelf, logs: phone.logs)
+    #expect(s.state.rev == 7 && s.dirtyCount == 1 && phone.has("2026-12-01_1.json"))
+  }
+
+  // the nights on a phone paired before links named the profile are that profile's, once it does
+  @Test func nightsFromBeforeProfilesAreClaimedByTheFirstProfileOnThatServer() throws {
+    let phone = try Phone(); defer { try? FileManager.default.removeItem(at: phone.dir) }
+    let s = NightStore()
+    s.saveNight(night("2026-11-30"), now: t0)
+    try s.use(Pairing(server: a.server, token: a.token), shelf: phone.shelf, logs: phone.logs)
+    try s.use(a, shelf: phone.shelf, logs: phone.logs)
+    #expect(s.state.nights["2026-11-30"] != nil && s.state.owner == a.owner)
+    try s.use(b, shelf: phone.shelf, logs: phone.logs)   // a profile already named: not claimed again
+    #expect(s.state.nights.isEmpty)
+  }
+
+  // A's sync still out when B is paired: its answer is not B's
+  @Test func aLateAnswerForTheProfileBeforeIsDropped() async throws {
+    let phone = try Phone(); defer { try? FileManager.default.removeItem(at: phone.dir) }
+    let s = NightStore()
+    try s.use(a, shelf: phone.shelf, logs: phone.logs)
+    s.saveNight(night("2026-12-01"), now: t0)
+    let result = await s.sync(now: t0) { _ in
+      try? s.use(self.b, shelf: phone.shelf, logs: phone.logs)
+      return (200, Data(#"{"rev":9,"changes":[{"kind":"night","id":"x","ts":5,"rev":9,"deleted":false,"data":{"id":"x","asleepMin":300}}]}"#.utf8))
+    }
+    #expect(result != .synced)
+    #expect(s.state.owner == b.owner && s.state.rev == 0 && s.state.nights.isEmpty && s.dirtyCount == 0)
+    try s.use(a, shelf: phone.shelf, logs: phone.logs)
+    #expect(s.state.rev == 0 && s.dirtyCount == 1)   // A's night not confirmed: still to send
+  }
+
   // the server takes 1000 changes at most (api/server.js): after a restored backup the phone sends
   // every night again, so a phone with more nights than that sends them a few hundred at a time
   @Test func manyChangesGoUpInBatchesTheServerTakes() async {

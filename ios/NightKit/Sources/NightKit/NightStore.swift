@@ -23,6 +23,35 @@ public final class NightStore {
 
   public func write(to url: URL) throws { try JSONEncoder().encode(state).write(to: url, options: .atomic) }
 
+  /// The phone paired with `p`: the nights here become `p.owner`'s. Another profile's state (nights,
+  /// rev, what it has not sent) and its night logs in `logs` go on the shelf, and this one's come
+  /// back from it, so neither sees, sends or uploads the other's. A new token for the same profile
+  /// changes nothing; nights from before links named the profile are claimed by the first one that does.
+  /// ponytail: a night recording while the phone is paired elsewhere keeps writing its log into `logs`,
+  /// so it goes to the new profile; pairing mid-night is not a thing done.
+  public func use(_ p: Pairing, shelf: URL, logs: URL) throws {
+    guard let current = state.owner, current != p.owner else { state.owner = p.owner; return }
+    if current == p.server.absoluteString + "#" { state.owner = p.owner; return }   // paired before profiles
+    let fm = FileManager.default
+    let out = shelf.appendingPathComponent(Self.folder(current)), back = shelf.appendingPathComponent(Self.folder(p.owner))
+    try fm.createDirectory(at: out.appendingPathComponent("logs"), withIntermediateDirectories: true)
+    let next = try (try? Data(contentsOf: back.appendingPathComponent("nights.json"))).map { try JSONDecoder().decode(NightState.self, from: $0) } ?? NightState()
+    try write(to: out.appendingPathComponent("nights.json"))
+    for name in try fm.contentsOfDirectory(atPath: logs.path) where name.hasSuffix(".json") {
+      let to = out.appendingPathComponent("logs").appendingPathComponent(name)
+      try? fm.removeItem(at: to)   // an older copy of the same log
+      try fm.moveItem(at: logs.appendingPathComponent(name), to: to)
+    }
+    let shelved = back.appendingPathComponent("logs")
+    for name in (try? fm.contentsOfDirectory(atPath: shelved.path)) ?? [] where !fm.fileExists(atPath: logs.appendingPathComponent(name).path) {
+      try fm.moveItem(at: shelved.appendingPathComponent(name), to: logs.appendingPathComponent(name))
+    }
+    state = next
+    state.owner = p.owner
+  }
+
+  static func folder(_ owner: String) -> String { owner.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "profile" }
+
   /// Entries edited here that the server has not confirmed.
   public var dirtyCount: Int { state.dirty.count }
 
@@ -66,9 +95,11 @@ public final class NightStore {
   }
 
   private func syncOnce(now: Date, send: (Data) async -> (status: Int, body: Data)) async -> (SyncResult, full: Bool) {
-    let pushed = Array(state.pendingChanges().prefix(Self.batch))
+    let pushed = Array(state.pendingChanges().prefix(Self.batch)), owner = state.owner
     guard let request = try? JSONEncoder().encode(SyncBody(since: state.rev, changes: pushed)) else { return (.failed(-1), false) }
     let (status, body) = await send(request)
+    // paired with another profile while the request was out: the answer is not for these nights
+    guard state.owner == owner else { return (.failed(-2), false) }
     switch status {
     case 200..<300: break
     case 0, 502...504: return (.offline, false)          // no answer, or Tailscale up with the API behind it not

@@ -27,7 +27,7 @@ try {
   });
   if (!res.ok) throw new Error(`the server said ${res.status}: ${(await res.json().catch(() => ({}))).error || ''}`);
   const { token } = await res.json();
-  console.log(`mysleepnight://pair?server=${encodeURIComponent(ORIGIN)}&token=${encodeURIComponent(token)}`);
+  console.log(`mysleepnight://pair?server=${encodeURIComponent(ORIGIN)}&token=${encodeURIComponent(token)}&profile=${encodeURIComponent(user.id)}`);
 } catch (e) {
   console.error(e.message);
   process.exit(1);
