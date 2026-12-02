@@ -163,7 +163,7 @@ struct EveningView: View {
           }
           Text("Then lock the phone and leave it on the charger.").font(.footnote).foregroundStyle(Theme.text2)
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8).background(Theme.bg)
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 20).background(Theme.bg)   // clear of the tab bar
         .rise(4)
       }
     }
@@ -254,7 +254,7 @@ struct MorningView: View {
         }
         Button("Done", action: done).font(.subheadline).foregroundStyle(Theme.text2).padding(.bottom, 4).buttonStyle(Pressable())
       }
-      .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8).background(Theme.bg)
+      .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 20).background(Theme.bg)   // clear of the tab bar
       .rise(3)
     }
     .background(Theme.bg)

@@ -60,6 +60,13 @@ final class MySleepUITests: XCTestCase {
     XCTAssertTrue(app.buttons["How the score adds up"].exists)
   }
 
+  /// The line under Sleep stands clear of the tab bar (2 December: it nearly touched it).
+  func testTheLineUnderSleepHasRoomAboveTheTabBar() {
+    let hint = app.staticTexts["Then lock the phone and leave it on the charger."]
+    XCTAssertTrue(shows(hint))
+    XCTAssertGreaterThanOrEqual(app.tabBars.firstMatch.frame.minY - hint.frame.maxY, 16)
+  }
+
   func testTheJournalGoesBackAMonthAndForward() {
     tab("Journal")
     XCTAssertTrue(shows(app.buttons["Previous month"]))
