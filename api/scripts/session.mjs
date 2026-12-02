@@ -5,7 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const readDb = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8')); } catch { return { users: [] }; } };
+// No db.json yet: no profiles. Any other trouble (cut short, unreadable) stops the script, so nothing
+// is written over a file that still holds the profiles.
+export function readDb(dir) {
+  const file = path.join(dir, 'db.json');
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { users: [] }; throw new Error(`${file} cannot be read (${e.code}); left as it is`); }
+  try { return JSON.parse(text); } catch (e) { throw new Error(`${file} is not valid JSON (${e.message}); left as it is: mend it or move it aside`); }
+}
 
 // The one profile that `who` (an id or a name) names; with no `who`, the only profile there is.
 export function profile(dir, who) {

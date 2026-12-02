@@ -16,11 +16,12 @@ const secretFile = path.join(DATA, 'secret'), dbFile = path.join(DATA, 'db.json'
 if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
 
 let [want, name] = process.argv.slice(2);
-if (want === '--create') {
-  const db = readDb(DATA), user = { id: crypto.randomBytes(12).toString('base64url'), name: name || 'Test', created: new Date().toISOString() };
-  db.users.push(user);
-  fs.writeFileSync(dbFile, JSON.stringify(db), { mode: 0o600 });
-  want = user.id;
-}
-try { console.log(cookieFor(DATA, profile(DATA, want))); }
-catch (e) { console.error(e.message); process.exit(1); }
+try {
+  if (want === '--create') {
+    const db = readDb(DATA), user = { id: crypto.randomBytes(12).toString('base64url'), name: name || 'Test', created: new Date().toISOString() };
+    db.users.push(user);
+    fs.writeFileSync(dbFile, JSON.stringify(db), { mode: 0o600 });
+    want = user.id;
+  }
+  console.log(cookieFor(DATA, profile(DATA, want)));
+} catch (e) { console.error(e.message); process.exit(1); }
