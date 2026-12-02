@@ -9,19 +9,33 @@ public final class NightStore {
 
   public init(state: NightState = NightState()) { self.state = state }
 
-  /// The state saved at `url`; none: an empty one. A file that cannot be read is moved aside
+  /// The file the store came from is there but could not be read (on the iPhone, before the first
+  /// unlock), or is broken and could not be moved aside: `write` refuses, so nothing is written over
+  /// it, until `reopen` reads it.
+  public private(set) var keepsOff = false
+  public struct WouldOverwrite: Error {}
+
+  /// The state saved at `url`; none: an empty one. A broken file is moved aside
   /// (nights.unreadable-<ms>.json), never written over: the store starts empty and the next sync
-  /// brings the server's nights back.
+  /// brings the server's nights back. One that cannot be read for now is left be (keepsOff).
   public static func load(from url: URL, now: Date = Date()) -> NightStore {
-    guard FileManager.default.fileExists(atPath: url.path) else { return NightStore() }
-    // there but not readable (before the first unlock, say) is moved aside like a broken one
-    if let data = try? Data(contentsOf: url), let state = try? JSONDecoder().decode(NightState.self, from: data) { return NightStore(state: state) }
-    let aside = url.deletingLastPathComponent().appendingPathComponent("nights.unreadable-\(Int64(Clock.ms(now))).json")
-    try? FileManager.default.moveItem(at: url, to: aside)
-    return NightStore()
+    let s = NightStore(); s.reopen(from: url, now: now); return s
   }
 
-  public func write(to url: URL) throws { try JSONEncoder().encode(state).write(to: url, options: .atomic) }
+  /// `load` again, into this store: when the file could not be read before.
+  public func reopen(from url: URL, now: Date = Date()) {
+    state = NightState(); keepsOff = false
+    guard FileManager.default.fileExists(atPath: url.path) else { return }
+    guard let data = try? Data(contentsOf: url) else { keepsOff = true; return }
+    if let state = try? JSONDecoder().decode(NightState.self, from: data) { self.state = state; return }
+    let aside = url.deletingLastPathComponent().appendingPathComponent("nights.unreadable-\(Int64(Clock.ms(now))).json")
+    do { try FileManager.default.moveItem(at: url, to: aside) } catch { keepsOff = true }
+  }
+
+  public func write(to url: URL) throws {
+    guard !keepsOff else { throw WouldOverwrite() }
+    try JSONEncoder().encode(state).write(to: url, options: .atomic)
+  }
 
   /// The phone paired with `p`: the nights here become `p.owner`'s. Another profile's state (nights,
   /// rev, what it has not sent) and its night logs in `logs` go on the shelf, and this one's come
@@ -66,6 +80,33 @@ public final class NightStore {
     guard let log = try? JSONDecoder().decode(NightLog.self, from: log), let n = NightRecord.takeIn(log, nights: state.nights) else { return false }
     saveNight(n, now: now)
     return true
+  }
+
+  /// Every finished log in `dir` not looked at in this version (`seen`: name@ms): the night it holds,
+  /// if the store has not got it (takeIn). `seen` becomes the versions there now (it does not grow).
+  public func takeInLogs(in dir: URL, seen: inout Set<String>, now: Date, save: () throws -> Void) {
+    let fm = FileManager.default
+    var there = Set<String>()
+    for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasSuffix(".json") {
+      let url = dir.appendingPathComponent(name)
+      guard let m = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { continue }
+      let key = "\(name)@\(Int64(m.timeIntervalSince1970 * 1000))"
+      there.insert(key)
+      if seen.contains(key) { continue }
+      if let log = try? Data(contentsOf: url) { takeIn(log: log, now: now) }
+    }
+    // remembered only once the nights are saved: else the app opened again would skip the log for good
+    do { try save(); seen = there } catch {}
+  }
+
+  /// The alarm as the app kept it before the settings were synced (UserDefaults): taken in once.
+  public func adoptLegacyAlarm(from d: UserDefaults, save: () throws -> Void) {
+    guard d.object(forKey: "wakeHour") != nil else { return }
+    let a = AlarmSettings(on: d.object(forKey: "alarmOn") as? Bool ?? true, smart: d.object(forKey: "smart") as? Bool ?? true,
+                          hour: d.integer(forKey: "wakeHour"), minute: d.object(forKey: "wakeMinute") as? Int ?? 45)
+    adopt(legacy: a)
+    guard (try? save()) != nil else { return }   // kept until it is saved
+    ["alarmOn", "smart", "wakeHour", "wakeMinute"].forEach(d.removeObject(forKey:))
   }
 
   /// A night's times put right by hand ("HH:MM"; `on` may be blank): the sleep is counted from them.

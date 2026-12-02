@@ -181,18 +181,76 @@ import Foundation
     #expect(try String(contentsOf: dir.appendingPathComponent("nights.unreadable-1000000.json"), encoding: .utf8) == "{ broken")
   }
 
-  // a file that is there but cannot be read (no permission; on the iPhone, before the first unlock)
-  // is not taken for no file: moved aside, never written over
-  @Test func aFileThatCannotBeReadIsMovedAsideToo() throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let url = dir.appendingPathComponent("nights.json")
-    try Data("{\"nights\":{},\"dirty\":{}}".utf8).write(to: url)
-    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
-    _ = NightStore.load(from: url, now: t0)
-    #expect(!FileManager.default.fileExists(atPath: url.path))
-    #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("nights.unreadable-1000000.json").path))
+  // Durable saves (audit 2026-12-02): nothing is taken as done before the store is saved, and an
+  // empty store is never written over a file that could not be read.
+  struct Folder {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("durable-\(UUID().uuidString)")
+    var url: URL { dir.appendingPathComponent("nights.json") }
+    var logs: URL { dir.appendingPathComponent("Documents") }
+    init() throws { try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true) }
+    func bytes() throws -> Data { try Data(contentsOf: url) }
+  }
+  struct DiskFull: Error {}
+
+  // a file that is there but cannot be read for a while (on the iPhone, before the first unlock) is not
+  // taken for no file, nor moved aside: nothing is written over it, and once readable it is the store
+  @Test func aFileBrieflyUnreadableIsNeitherWrittenOverNorMovedAside() throws {
+    let f = try Folder(); defer { try? FileManager.default.removeItem(at: f.dir) }
+    let before = NightStore(); before.saveNight(night("2026-11-30", asleep: 400), now: t0)
+    try before.write(to: f.url)
+    let original = try f.bytes()
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: f.url.path)
+    let locked = NightStore.load(from: f.url, now: t0)
+    #expect(throws: (any Error).self) { try locked.write(to: f.url) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: f.url.path)
+    #expect(try f.bytes() == original)
+    locked.reopen(from: f.url, now: t0)   // the app back in front, the phone unlocked
+    #expect(locked.state.nights["2026-11-30"]?.asleepMin == 400)
+    try locked.write(to: f.url)
+  }
+
+  // a broken file whose place aside is taken: it stays where it is, and nothing is written over it
+  @Test func aBrokenFileThatCannotBeMovedAsideIsNotWrittenOver() throws {
+    let f = try Folder(); defer { try? FileManager.default.removeItem(at: f.dir) }
+    try Data("{ broken".utf8).write(to: f.url)
+    try Data("an earlier one".utf8).write(to: f.dir.appendingPathComponent("nights.unreadable-1000000.json"))
+    let s = NightStore.load(from: f.url, now: t0)
+    s.saveNight(night("2026-12-01"), now: t0)
+    #expect(throws: (any Error).self) { try s.write(to: f.url) }
+    #expect(try f.bytes() == Data("{ broken".utf8))
+    #expect(try Data(contentsOf: f.dir.appendingPathComponent("nights.unreadable-1000000.json")) == Data("an earlier one".utf8))
+  }
+
+  // a night log taken in, the save failing: the log is not marked done, so the app opened again takes
+  // it in again, and saves it
+  @Test func aLogIsMarkedTakenInOnlyOnceTheNightIsSaved() throws {
+    let f = try Folder(); defer { try? FileManager.default.removeItem(at: f.dir) }
+    try logData(Fixtures.shortLog()).write(to: f.logs.appendingPathComponent("2026-10-29_1.json"))
+    var seen = Set<String>()
+    let s = NightStore.load(from: f.url, now: t0)
+    s.takeInLogs(in: f.logs, seen: &seen, now: t0) { throw DiskFull() }
+    #expect(seen.isEmpty)
+    // the app again: nothing was saved, the log is taken in again
+    let again = NightStore.load(from: f.url, now: t0)
+    #expect(again.state.nights.isEmpty)
+    again.takeInLogs(in: f.logs, seen: &seen, now: t0) { try again.write(to: f.url) }
+    #expect(seen.count == 1)
+    #expect(NightStore.load(from: f.url, now: t0).state.nights.count == 1)
+  }
+
+  // the alarm kept in UserDefaults before the settings synced: its keys go only once it is saved
+  @Test func theOldAlarmIsForgottenOnlyOnceSaved() throws {
+    let f = try Folder(); defer { try? FileManager.default.removeItem(at: f.dir) }
+    let suite = "durable-\(UUID().uuidString)", d = try #require(UserDefaults(suiteName: suite))
+    defer { d.removePersistentDomain(forName: suite) }
+    d.set(6, forKey: "wakeHour"); d.set(30, forKey: "wakeMinute"); d.set(false, forKey: "smart")
+    let s = NightStore.load(from: f.url, now: t0)
+    s.adoptLegacyAlarm(from: d) { throw DiskFull() }
+    #expect(d.object(forKey: "wakeHour") as? Int == 6 && d.object(forKey: "smart") as? Bool == false)
+    let again = NightStore.load(from: f.url, now: t0)
+    again.adoptLegacyAlarm(from: d) { try again.write(to: f.url) }
+    #expect(d.object(forKey: "wakeHour") == nil)
+    #expect(NightStore.load(from: f.url, now: t0).settings.wake == "06:30")
   }
 
   // Pairing again with another profile (audit 2026-12-02: the night not yet sent, and the log not yet

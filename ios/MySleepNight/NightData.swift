@@ -26,19 +26,8 @@ import Foundation
   init() {
     if Demo.on { store = NightStore(state: .demo(now: Date())); return }
     store = NightStore.load(from: file)
-    adoptLegacyAlarm()
+    store.adoptLegacyAlarm(from: .standard) { try saveNow() }
     settings = store.settings
-  }
-
-  /// The alarm as the app kept it before the settings were synced (UserDefaults): taken in once.
-  private func adoptLegacyAlarm() {
-    let d = UserDefaults.standard
-    guard d.object(forKey: "wakeHour") != nil else { return }
-    let a = AlarmSettings(on: d.object(forKey: "alarmOn") as? Bool ?? true, smart: d.object(forKey: "smart") as? Bool ?? true,
-                          hour: d.integer(forKey: "wakeHour"), minute: d.object(forKey: "wakeMinute") as? Int ?? 45)
-    store.adopt(legacy: a)
-    try? store.write(to: file)
-    ["alarmOn", "smart", "wakeHour", "wakeMinute"].forEach(d.removeObject(forKey:))
   }
 
   /// Paired with `p`: the nights here become its profile's, another's go on the shelf with their logs
@@ -67,7 +56,13 @@ import Foundation
   /// When the app opens, comes back, and after a night: the app's own logs into nights, then the
   /// sync (without a pairing, only the first).
   func refresh(pairing: Pairing?) async {
-    if !Demo.on { takeInLogs(store) }
+    if !Demo.on {
+      if store.keepsOff { store.reopen(from: file); settings = store.settings }   // readable now (unlocked)?
+      var seen = Set(UserDefaults.standard.stringArray(forKey: "takenIn") ?? [])
+      store.takeInLogs(in: NightEngine.documents, seen: &seen, now: Date()) { try saveNow() }
+      UserDefaults.standard.set(Array(seen), forKey: "takenIn")
+      version += 1
+    }
     persist()
     guard let p = pairing else { return }
     let result = await store.sync(now: Date()) { body in
@@ -79,24 +74,6 @@ import Foundation
     syncResult = result
     if result == .synced { lastSync = Date() }
     persist()
-  }
-
-  /// Every finished log in Documents not looked at in this version: the night it holds, if the
-  /// store has not got it (NightStore.takeIn). A log is looked at again when it is written again.
-  private func takeInLogs(_ store: NightStore) {
-    let fm = FileManager.default, dir = NightEngine.documents
-    let seen = Set(UserDefaults.standard.stringArray(forKey: "takenIn") ?? [])
-    var now = Set<String>()
-    for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasSuffix(".json") {
-      let url = dir.appendingPathComponent(name)
-      guard let m = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { continue }
-      let key = "\(name)@\(Int64(m.timeIntervalSince1970 * 1000))"
-      now.insert(key)
-      if seen.contains(key) { continue }
-      if let log = try? Data(contentsOf: url) { store.takeIn(log: log, now: Date()) }
-    }
-    UserDefaults.standard.set(Array(now), forKey: "takenIn")   // only what is there: the list does not grow
-    version += 1
   }
 
   /// A night's times put right (HH:MM): nil when saved, else the words to show. Goes up on the next sync.
@@ -114,9 +91,16 @@ import Foundation
   /// Waits for the saves still on their way.
   func flush() { writer.sync {} }
 
+  /// Saved now, after the saves on their way: what is marked done only once saved waits for this.
+  private func saveNow() throws {
+    if Demo.on { return }
+    try writer.sync { try store.write(to: file) }
+  }
+
   private func persist() {
     let state = store.state, file = file
-    if !Demo.on { writer.async { try? NightStore(state: state).write(to: file) } }
+    // never over a file not yet read (NightStore.keepsOff)
+    if !Demo.on && !store.keepsOff { writer.async { try? NightStore(state: state).write(to: file) } }
     settings = store.settings
     version += 1
   }

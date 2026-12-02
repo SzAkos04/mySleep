@@ -199,8 +199,8 @@ import UIKit
     let data = queue.sync { try? n.json(final: final) }
     guard let data else { return }
     // one file per start, so a second start the same night does not overwrite the first
-    try? data.write(to: fileURL(n), options: .atomic)
-    saved = Date()
+    do { try data.write(to: fileURL(n), options: .atomic); saved = Date() }   // only when it is on disk
+    catch { queue.sync { n.log("saveFailed", ["error": error.localizedDescription]) } }
   }
 
   /// Settings › Alarm test: the system alarm (the one that rings at night) in 20 s, to hear its rise
