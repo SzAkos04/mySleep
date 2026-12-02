@@ -8,7 +8,5 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p debug
 ssh szakos@csodabogar2 'cd ~/mySleep && docker compose exec -T api tar -C /data -cf - debug 2>/dev/null' | tar -xf - -C debug --strip-components=1
-night="${1:-}"
-if [ -z "$night" ]; then file=$(ls -t debug/*/*.json | head -1); else file=$(ls debug/*/"$night".json | head -1); fi
-echo "== $file"
-node scripts/night-report.mjs "$file"
+# the newest server log, or that night's (not the notes beside them, nor copies from the iPhone)
+exec node scripts/night-report.mjs --in debug ${1:+"$1"}

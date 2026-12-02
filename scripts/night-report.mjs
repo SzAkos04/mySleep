@@ -2,10 +2,28 @@
 // clock time, where the readings have holes and why, and, when the raw readings are there, the
 // analysis run again on them by NightKit (so a change to Analysis.swift can be tried on a real night).
 //   node scripts/night-report.mjs debug/<uid>/<night>.json [--events all]
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import path from 'node:path'
 
-const [file, ...rest] = process.argv.slice(2)
+// --in <dir> [night] (scripts/fetch-debug.sh): the server's log to read, <dir>/<profile>/<YYYY-MM-DD>.json,
+// the newest or the named night's. Not the note the server keeps beside it (<night>.meta.json), nor a
+// copy from the iPhone (debug/ios/, <night>_<start>.json).
+function pick(dir, night) {
+  const LOG = /^\d{4}-\d{2}-\d{2}\.json$/
+  const files = readdirSync(dir).flatMap(d => { try { return readdirSync(path.join(dir, d)).map(f => path.join(dir, d, f)) } catch { return [] } })
+    .filter(f => LOG.test(path.basename(f)) && (!night || path.basename(f) === night + '.json'))
+  const f = files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]
+  if (!f) { console.error(night ? `No night log for ${night} in ${dir}.` : `No night log in ${dir}.`); process.exit(1) }
+  return f
+}
+const args = process.argv.slice(2)
+if (args[0] === '--in') {
+  const night = args[2] && !args[2].startsWith('-') ? args[2] : undefined, f = pick(args[1], night)
+  console.log('== ' + f)
+  args.splice(0, night ? 3 : 2, f)
+}
+const [file, ...rest] = args
 const all = rest.includes('all')
 const log = JSON.parse(readFileSync(file, 'utf8'))
 const pad = n => String(n).padStart(2, '0')
