@@ -69,25 +69,33 @@ public enum ServerAPI {
 /// The night logs in Documents that the server has not taken yet go up when the app can: after a
 /// night, and whenever it opens. A log is saved every minute under one name, so what is remembered
 /// is each name *with its version* (when it was written): a log written again goes up again.
-/// `done` keeps the versions taken, and those refused for good (4xx but 401, which pairing again
-/// cures); the rest are tried next time, and all of them once one gets no answer. Versions of files no longer there are forgotten.
+/// The ledger keeps apart the versions the server confirmed (2xx), which alone may be deleted once
+/// old, and those it refused for good (a 4xx but 401, 408, 429), which are not sent again but are
+/// kept, being the only copy. Anything else (401: pair again; 408, 429, 5xx, no answer) is tried
+/// next time, and all the rest once one gets no answer. Versions of files no longer there are forgotten.
+public struct UploadLedger: Codable, Equatable, Sendable {
+  public var taken: Set<String> = []
+  public var refused: Set<String> = []
+  public init() {}
+}
+
 public enum Uploader {
-  public static func run(files: [(name: String, version: String)], done: inout Set<String>, send: (String) async -> Int) async -> Int {
+  public static func run(files: [(name: String, version: String)], ledger: inout UploadLedger, send: (String) async -> Int) async -> Int {
     var ok = 0
     let keys = Dictionary(files.map { ($0.name, "\($0.name)@\($0.version)") }, uniquingKeysWith: { a, _ in a })
-    done.formIntersection(keys.values)
-    for (name, key) in keys.sorted(by: { $0.key < $1.key }) where name.hasSuffix(".json") && !done.contains(key) {
+    ledger.taken.formIntersection(keys.values); ledger.refused.formIntersection(keys.values)
+    for (name, key) in keys.sorted(by: { $0.key < $1.key }) where name.hasSuffix(".json") && !ledger.taken.contains(key) && !ledger.refused.contains(key) {
       let code = await send(name)
       if code == 0 { break }   // no answer: the server is not there, the rest wait for next time
-      if (200..<300).contains(code) { done.insert(key); ok += 1 }
-      else if (400..<500).contains(code) && code != 401 { done.insert(key) }
+      if (200..<300).contains(code) { ledger.taken.insert(key); ok += 1 }
+      else if (400..<500).contains(code) && ![401, 408, 429].contains(code) { ledger.refused.insert(key) }
     }
     return ok
   }
 
-  /// Logs to delete: the server has them (this very version), and they are older than `keepDays`.
-  /// About 1 MB a night; one the server never took stays, however old.
-  public static func old(files: [(name: String, version: String, modified: Date)], done: Set<String>, now: Date, keepDays: Double = 30) -> [String] {
-    files.filter { done.contains("\($0.name)@\($0.version)") && now.timeIntervalSince($0.modified) > keepDays * 86400 }.map(\.name)
+  /// Logs to delete: the server confirmed it has them (this very version), and they are older than
+  /// `keepDays`. About 1 MB a night; one the server never took, or refused, stays, however old.
+  public static func old(files: [(name: String, version: String, modified: Date)], taken: Set<String>, now: Date, keepDays: Double = 30) -> [String] {
+    files.filter { taken.contains("\($0.name)@\($0.version)") && now.timeIntervalSince($0.modified) > keepDays * 86400 }.map(\.name)
   }
 }

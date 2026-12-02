@@ -34,19 +34,23 @@ import Security
     let code = await send(ServerAPI.status(p, expires: expires, build: build))
     if code == 401 { problem = "The server does not know this app any more: run scripts/pair.sh on the Mac and open the link here."; return }
     problem = code == 0 ? "The server could not be reached; the nights go up later." : nil
-    var done = Set(UserDefaults.standard.stringArray(forKey: "uploaded") ?? [])
+    // "uploaded" (before 2 Dec 2026) mixed taken and refused: those logs go up once more, and only
+    // what the server confirms is ever deleted
+    let defaults = UserDefaults.standard
+    defaults.removeObject(forKey: "uploaded")
+    var done = defaults.data(forKey: "uploadLedger").flatMap { try? JSONDecoder().decode(UploadLedger.self, from: $0) } ?? UploadLedger()
     let dir = NightEngine.documents, fm = FileManager.default
     // each log with when it was last written: a log saved again since it went up goes up again
     let files = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).compactMap { name -> (name: String, version: String, modified: Date)? in
       guard let m = (try? fm.attributesOfItem(atPath: dir.appendingPathComponent(name).path))?[.modificationDate] as? Date else { return nil }
       return (name, String(Int64(m.timeIntervalSince1970 * 1000)), m)
     }
-    let ok = await Uploader.run(files: files.map { ($0.name, $0.version) }, done: &done) { [weak self] name in
+    let ok = await Uploader.run(files: files.map { ($0.name, $0.version) }, ledger: &done) { [weak self] name in
       guard let self, let data = try? Data(contentsOf: dir.appendingPathComponent(name)) else { return 400 }
       return await self.send(ServerAPI.upload(p, night: String(name.prefix(10)), body: data))
     }
-    UserDefaults.standard.set(Array(done), forKey: "uploaded")
-    for name in Uploader.old(files: files, done: done, now: Date()) { try? fm.removeItem(at: dir.appendingPathComponent(name)) }
+    defaults.set(try? JSONEncoder().encode(done), forKey: "uploadLedger")
+    for name in Uploader.old(files: files, taken: done.taken, now: Date()) { try? fm.removeItem(at: dir.appendingPathComponent(name)) }
     if ok > 0 { lastUpload = Date() }
   }
 

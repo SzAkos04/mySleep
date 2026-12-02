@@ -89,42 +89,67 @@ import Foundation
   // server took are remembered, the rest go next time
   @Test func sendsWhatTheServerHasNotTakenAndKeepsTheRestForLater() async {
     var sent: [String] = []
-    var done: Set<String> = ["2026-10-27_1.json@5"]
+    var done = UploadLedger(); done.taken = ["2026-10-27_1.json@5"]
     let files = [("2026-10-27_1.json", "5"), ("2026-10-28_2.json", "6"), ("2026-10-29_3.json", "7"), ("notes.txt", "8")]
-    let ok = await Uploader.run(files: files, done: &done) { name in
+    let ok = await Uploader.run(files: files, ledger: &done) { name in
       sent.append(name)
       return name.hasPrefix("2026-10-28") ? 200 : 503
     }
     #expect(sent == ["2026-10-28_2.json", "2026-10-29_3.json"])
     #expect(ok == 1)
-    #expect(done == ["2026-10-27_1.json@5", "2026-10-28_2.json@6"])
+    #expect(done.taken == ["2026-10-27_1.json@5", "2026-10-28_2.json@6"] && done.refused.isEmpty)   // 503: tried again
   }
 
   // the server not answering at all: the rest are not tried one by one (60 s each), they go next time
   @Test func noAnswerStopsTheRunTheRestGoNextTime() async {
     var sent: [String] = []
-    var done: Set<String> = []
-    let ok = await Uploader.run(files: [("2026-10-28_2.json", "1"), ("2026-10-29_3.json", "1")], done: &done) { sent.append($0); return 0 }
-    #expect(sent == ["2026-10-28_2.json"] && ok == 0 && done.isEmpty)
+    var done = UploadLedger()
+    let ok = await Uploader.run(files: [("2026-10-28_2.json", "1"), ("2026-10-29_3.json", "1")], ledger: &done) { sent.append($0); return 0 }
+    #expect(sent == ["2026-10-28_2.json"] && ok == 0 && done == UploadLedger())
   }
 
   @Test func aRefusalIsNotRetriedForeverButASignOutIs() async {
-    var done: Set<String> = []
-    _ = await Uploader.run(files: [("2026-10-28_2.json", "1"), ("2026-10-29_3.json", "1")], done: &done) { name in
+    var done = UploadLedger()
+    _ = await Uploader.run(files: [("2026-10-28_2.json", "1"), ("2026-10-29_3.json", "1")], ledger: &done) { name in
       name.hasPrefix("2026-10-28") ? 400 : 401
     }
-    #expect(done == ["2026-10-28_2.json@1"])   // 400: never going to work; 401: pair again, then it will
+    #expect(done.refused == ["2026-10-28_2.json@1"] && done.taken.isEmpty)   // 400: never going to work; 401: pair again, then it will
   }
 
   @Test func aLogWrittenAgainGoesUpAgain() async {
     // the night is saved every minute under one name: opening the app in the night sends a partial
     // log; the finished one, under the same name, must still go up in the morning
-    var done: Set<String> = [], sent: [String] = []
+    var done = UploadLedger(), sent: [String] = []
     for version in ["100", "100", "160"] {
-      _ = await Uploader.run(files: [("2026-10-29_1.json", version)], done: &done) { sent.append($0); return 200 }
+      _ = await Uploader.run(files: [("2026-10-29_1.json", version)], ledger: &done) { sent.append($0); return 200 }
     }
     #expect(sent == ["2026-10-29_1.json", "2026-10-29_1.json"])
-    #expect(done == ["2026-10-29_1.json@160"])   // old versions forgotten: the list does not grow
+    #expect(done.taken == ["2026-10-29_1.json@160"])   // old versions forgotten: the list does not grow
+  }
+
+  // Upload and cleanup together, a month-old log, for each answer the server can give (audit
+  // 2026-12-02: a 413 marked the log "done", and the cleanup then deleted the only copy). Only a log
+  // the server confirmed it has is deleted; a refusal for good is not sent again but is kept; a
+  // passing trouble (401, 429, 5xx, no answer) is sent again next time.
+  @Test(arguments: [(200, true, false), (201, true, false), (400, false, false), (401, false, true),
+                    (413, false, false), (429, false, true), (500, false, true), (0, false, true)])
+  func onlyALogTheServerConfirmedIsDeleted(code: Int, deleted: Bool, sentAgain: Bool) async {
+    let now = Date(timeIntervalSince1970: 100 * 86400)
+    let log = (name: "2026-10-30_1.json", version: "1", modified: now.addingTimeInterval(-31 * 86400))
+    var done = UploadLedger(), sent = 0
+    _ = await Uploader.run(files: [(log.name, log.version)], ledger: &done) { _ in sent += 1; return code }
+    #expect(Uploader.old(files: [log], taken: done.taken, now: now) == (deleted ? [log.name] : []), "\(code)")
+    _ = await Uploader.run(files: [(log.name, log.version)], ledger: &done) { _ in sent += 1; return code }
+    #expect(sent == (sentAgain ? 2 : 1), "\(code)")
+  }
+
+  // the log taken, then written again and that version refused: the new version is the only copy
+  @Test func aNewVersionRefusedIsKeptThoughTheOldOneWentUp() async {
+    let now = Date(timeIntervalSince1970: 100 * 86400), then = now.addingTimeInterval(-31 * 86400)
+    var done = UploadLedger()
+    _ = await Uploader.run(files: [("2026-10-30_1.json", "1")], ledger: &done) { _ in 200 }
+    _ = await Uploader.run(files: [("2026-10-30_1.json", "2")], ledger: &done) { _ in 413 }
+    #expect(Uploader.old(files: [("2026-10-30_1.json", "2", then)], taken: done.taken, now: now).isEmpty)
   }
 
   @Test func oldLogsTheServerHasAreDeletedTheRestKept() {
@@ -136,6 +161,6 @@ import Foundation
       (name: "c.json", version: "1", modified: now.addingTimeInterval(-3 * day)),    // up, recent: stays
       (name: "d.json", version: "2", modified: now.addingTimeInterval(-40 * day))    // an older version went up: stays
     ]
-    #expect(Uploader.old(files: files, done: ["a.json@1", "c.json@1", "d.json@1"], now: now) == ["a.json"])
+    #expect(Uploader.old(files: files, taken: ["a.json@1", "c.json@1", "d.json@1"], now: now) == ["a.json"])
   }
 }
