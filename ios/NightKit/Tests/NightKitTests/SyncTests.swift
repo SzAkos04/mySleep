@@ -42,6 +42,33 @@ import Foundation
     #expect(s.stillDirty(after: pushed) == ["night:a": true])
   }
 
+  /// A server by api/server.js's rule (applyChanges): an entry is taken only when its ts is newer.
+  struct RuleServer {
+    var entries: [String: Change] = [:]
+    mutating func take(_ cs: [Change]) { for c in cs { let k = c.kind + ":" + c.id; if let cur = entries[k], cur.ts >= c.ts { continue }; entries[k] = c } }
+  }
+
+  // Edited again while the push is out, in the same millisecond or with the clock set back (audit
+  // 2026-12-02: the save at 123 was out, the delete at 123 came, the save's answer marked the delete
+  // clean, and the server never deleted). The newer edit gets a ts of its own the server takes too.
+  @Test(arguments: [0.0, -5000]) func anEditAgainInTheSameMillisecondOrWithTheClockBackStillGoesUp(back: Double) {
+    var s = NightState(), server = RuleServer()
+    s.save(NightRecord(id: "a"), ts: 123)
+    s.editSettings(ts: 123) { $0.wake = "06:30" }
+    let pushed = s.pendingChanges()
+    s.delete("a", ts: 123 + back)
+    s.editSettings(ts: 123 + back) { $0.wake = "07:00" }
+    server.take(pushed)
+    s.afterSync(rev: 1, changes: [], pushed: pushed, now: 0)
+    #expect(s.dirty == ["night:a": true, "settings:main": true])
+    let next = s.pendingChanges()
+    server.take(next)
+    s.afterSync(rev: 2, changes: [], pushed: next, now: 0)
+    #expect(s.dirty.isEmpty)
+    #expect(server.entries["night:a"]?.deleted == true)
+    #expect(server.entries["settings:main"]?.settings?.wake == "07:00")
+  }
+
   @Test func savingStampsAndMarksDeletingLeavesAStampedTombstoneSettingsMergeTheChange() {
     var s = NightState()
     s.save(NightRecord(id: "a"), ts: 500)

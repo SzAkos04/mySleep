@@ -106,10 +106,13 @@ extension NightState {
     return d
   }
 
-  /// The edits; `ts` is the time of the edit (ms).
-  public mutating func save(_ n: NightRecord, ts: Double) { var n = n; n.ts = ts; nights[n.id] = n; dirty["night:" + n.id] = true }
-  public mutating func delete(_ id: String, ts: Double) { var n = NightRecord(id: id); n.deleted = true; n.ts = ts; nights[id] = n; dirty["night:" + id] = true }
-  public mutating func editSettings(ts: Double, _ edit: (inout AppSettings) -> Void) { edit(&settings); settings.ts = Int64(ts); dirty["settings:main"] = true }
+  /// The edits; `ts` is the time of the edit (ms), but always after the entry's last one: an edit in
+  /// the same millisecond, or with the clock set back, must still tell apart from the version sent
+  /// (stillDirty) and win on the server (newer ts wins).
+  func stamp(_ key: String, _ ts: Double) -> Double { self.ts(of: key).map { max(ts, $0 + 1) } ?? ts }
+  public mutating func save(_ n: NightRecord, ts: Double) { var n = n; n.ts = stamp("night:" + n.id, ts); nights[n.id] = n; dirty["night:" + n.id] = true }
+  public mutating func delete(_ id: String, ts: Double) { var n = NightRecord(id: id); n.deleted = true; n.ts = stamp("night:" + id, ts); nights[id] = n; dirty["night:" + id] = true }
+  public mutating func editSettings(ts: Double, _ edit: (inout AppSettings) -> Void) { edit(&settings); settings.ts = Int64(stamp("settings:main", ts)); dirty["settings:main"] = true }
 
   /// The state after a sync: what the server sent merged in, its revision, and what was pushed
   /// clean. A server behind this phone's revision was put back from a backup: everything here goes
