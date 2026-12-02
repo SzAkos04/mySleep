@@ -116,6 +116,28 @@ import Foundation
     #expect(s.dirtyCount == 0)
   }
 
+  // The same, with C sent in the very request that finds the server put back (audit 2026-12-02): C
+  // brings the server's rev level with the phone's (5), or past it (8). The server says it was
+  // behind (api/server.js "restored"); the phone then sends everything: A, the deletion, the settings.
+  @Test(arguments: [5, 8]) func aServerPutBackSaysSoThoughTheBatchBringsItsRevLevelOrPast(rev: Int) async {
+    let s = NightStore(), server = Server()
+    s.saveNight(night("A"), now: t0); s.deleteNight("D", now: t0); s.change(now: t0) { $0.wake = "06:30" }
+    server.reply = #"{"rev":5,"changes":[]}"#
+    _ = await s.sync(now: t0, send: server.send)
+    #expect(s.dirtyCount == 0 && s.state.rev == 5)
+    s.saveNight(night("C"), now: t0)
+    server.reply = #"{"rev":\#(rev),"restored":true,"changes":[{"kind":"night","id":"C","ts":1000000,"rev":\#(rev),"deleted":false,"data":{"id":"C"}}]}"#
+    _ = await s.sync(now: t0, send: server.send)
+    #expect(server.changes.map { $0["id"] as? String } == ["C"])
+    #expect(s.state.rev == rev)
+    server.reply = #"{"rev":\#(rev + 3),"changes":[]}"#
+    _ = await s.sync(now: t0, send: server.send)
+    let sent = Dictionary(server.changes.map { ($0["id"] as? String ?? "", $0) }, uniquingKeysWith: { a, _ in a })
+    #expect(Set(sent.keys).isSuperset(of: ["A", "D", "main"]))
+    #expect(sent["D"]?["deleted"] as? Bool == true)
+    #expect(s.dirtyCount == 0)
+  }
+
   @Test func aPhoneBehindTheServerTakesWhatItHasNotSeen() async {
     let s = NightStore(), server = Server()
     server.reply = #"{"rev":30,"changes":[{"kind":"night","id":"x","ts":5,"rev":30,"deleted":false,"data":{"id":"x","asleepMin":300}},{"kind":"night","id":"y","ts":6,"rev":29,"deleted":true,"data":null}]}"#

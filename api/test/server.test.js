@@ -418,3 +418,41 @@ test('a client ahead of the server (data put back from a backup) gets everything
   assert.equal(r.rev, rev);
   assert.ok(r.changes.length > 0, 'the whole state, so the phone can merge it in');
 });
+
+// The same, with the phone sending in that very request (audit 2026-12-02): the phone at rev 5,
+// data/ put back to rev 4 without night A, the phone sending C. C made it rev 5 again, so the phone
+// could not tell, kept A as sent and never sent it again. The answer says the server was behind
+// before it wrote, also when the batch takes it past the phone's rev; the phone then sends
+// everything, and a phone starting empty gets it all back.
+test('a server put back from a backup says so, though the batch brings its rev level with the phone or past it', async () => {
+  const { operatorToken, cookieFor } = await import('../scripts/session.mjs');
+  const made = await (await fetch(base + '/api/profiles', { method: 'POST', headers: { authorization: 'Operator ' + operatorToken(DATA), 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Restored' }) })).json();
+  const c = cookieFor(DATA, made);
+  const as = body => fetch(base + '/api/sync', { method: 'POST', headers: { cookie: c, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body) }).then(r => r.json());
+  const file = path.join(DATA, 'state-' + made.id.replace(/[^\w-]/g, '') + '.json');
+  const settings = { kind: 'settings', id: 'main', ts: 1, data: { wake: '06:30' } }, gone = { kind: 'night', id: 'D', ts: 2, deleted: true };
+  assert.equal((await as({ since: 0, changes: [settings, gone, night('X', 3, 1), night('Y', 4, 1)] })).rev, 4);
+  const backup = fs.readFileSync(file);
+  assert.equal((await as({ since: 4, changes: [night('A', 5, 1)] })).rev, 5);   // the phone at rev 5, with A
+  fs.writeFileSync(file, backup);                                                   // data/ put back: rev 4, no A
+
+  const r = await as({ since: 5, changes: [night('C', 6, 1)] });
+  assert.equal(r.rev, 5);
+  assert.equal(r.restored, true, 'the phone must hear it, though the rev is its own again');
+  assert.deepEqual(r.changes.map(e => e.id).sort(), ['C', 'D', 'X', 'Y', 'main']);
+  // past the phone: four in one batch after a backup at rev 4, phone at 5
+  fs.writeFileSync(file, backup);
+  const past = await as({ since: 5, changes: [night('C', 6, 1), night('E', 7, 1), night('F', 8, 1), night('G', 9, 1)] });
+  assert.equal(past.rev, 8);
+  assert.equal(past.restored, true);
+  // caught up: not said again
+  assert.equal((await as({ since: 8, changes: [] })).restored, undefined);
+
+  // the phone sends everything it has; one starting empty then gets all of it, the deletion and the settings too
+  await as({ since: 8, changes: [settings, gone, night('A', 5, 1), night('C', 6, 1)] });
+  const all = await as({ since: 0, changes: [] });
+  const byId = Object.fromEntries(all.changes.map(e => [e.id, e]));
+  assert.ok(byId.A && byId.C && byId.main);
+  assert.equal(byId.D.deleted, true);
+  assert.equal(byId.main.data.wake, '06:30');
+});

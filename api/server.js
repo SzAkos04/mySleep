@@ -253,10 +253,12 @@ const routes = {
     const changes = Array.isArray(body.changes) ? body.changes : [];
     if (changes.length > 1000 || !changes.every(validChange)) throw new HttpError(400, 'invalid changes');
     const state = readState(user.id);
-    // ahead of the server (data/ put back from a backup): everything, or it would never get a night again
-    const since = Number.isFinite(body.since) && body.since <= state.rev ? body.since : 0;
+    // ahead of the server (data/ put back from a backup): everything, or it would never get a night
+    // again; and it is told, seen before this batch is written, which may bring the rev level or past
+    const restored = Number.isFinite(body.since) && body.since > state.rev;
+    const since = Number.isFinite(body.since) && !restored ? body.since : 0;
     if (applyChanges(state, changes)) writeJSON(stateFile(user.id), state);
-    json(res, 200, { rev: state.rev, changes: changesSince(state, since) });
+    json(res, 200, { rev: state.rev, changes: changesSince(state, since), ...(restored && { restored: true }) });
   }
 };
 

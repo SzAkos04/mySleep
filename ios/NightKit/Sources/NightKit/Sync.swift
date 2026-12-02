@@ -57,7 +57,7 @@ public struct Change: Codable, Equatable, Sendable {
 
 /// What the phone sends and what the server answers.
 struct SyncBody: Codable { var since: Int, changes: [Change] }
-struct SyncAnswer: Decodable { var rev: Int, changes: [Change] }
+struct SyncAnswer: Decodable { var rev: Int, changes: [Change]; var restored: Bool? }
 
 /// The sync's rules, as plain functions of the state. Every night (and the settings record)
 /// carries `ts`, the time of its last edit; the newer edit wins per entry, on the server and here.
@@ -114,8 +114,10 @@ extension NightState {
   /// The state after a sync: what the server sent merged in, its revision, and what was pushed
   /// clean. A server behind this phone's revision was put back from a backup: everything here goes
   /// up again (the newer edit still wins on the server, so nothing it has is overwritten by an older one).
-  public mutating func afterSync(rev serverRev: Int, changes: [Change], pushed: [Change], now: Double) {
-    let behind = serverRev < rev
+  /// It says so (`restored`) when it saw that before taking this batch, which may bring its rev level
+  /// with the phone's or past it.
+  public mutating func afterSync(rev serverRev: Int, changes: [Change], pushed: [Change], now: Double, restored: Bool = false) {
+    let behind = restored || serverRev < rev
     let clean = stillDirty(after: pushed)
     merge(changes)
     dirty = behind ? everything() : clean

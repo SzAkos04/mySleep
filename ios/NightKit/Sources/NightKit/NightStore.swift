@@ -108,7 +108,7 @@ public final class NightStore {
     }
     guard let reply = try? JSONDecoder().decode(SyncAnswer.self, from: body) else { return (.failed(-1), false) }
     // the state as it is now, not as it was: it may have been edited while the request was out
-    state.afterSync(rev: reply.rev, changes: reply.changes, pushed: pushed, now: Clock.ms(now))
+    state.afterSync(rev: reply.rev, changes: reply.changes, pushed: pushed, now: Clock.ms(now), restored: reply.restored == true)
     return (.synced, pushed.count == Self.batch)
   }
 
