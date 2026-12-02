@@ -72,7 +72,7 @@ import Foundation
   }
 
   @Test func untouchedTheAnalysedMinutesStand() {
-    #expect(hand.corrected(bed: "23:00", on: "23:15", wake: "07:00") == .night(hand))
+    #expect(hand.corrected(bed: "23:00", on: "23:15", wake: "07:00") == .unchanged)
   }
 
   @Test func newTimesCountTheSleepFromThemLessTheTimeAwake() {

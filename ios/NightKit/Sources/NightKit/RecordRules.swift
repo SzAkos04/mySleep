@@ -53,11 +53,11 @@ extension NightRecord {
     return NightRecord(log: log)
   }
 
-  public enum Corrected: Equatable { case night(NightRecord), refused(String) }
+  public enum Corrected: Equatable { case night(NightRecord), unchanged, refused(String) }
 
   /// The night's times put right by hand ("HH:MM"; `on` may be blank). Bed is on the night's
   /// evening; asleep and awake come after it, the next day if need be (up at 12:30 after a 23:00
-  /// bed). Untouched, the analysed minutes stand; changed, the sleep is counted from the new times.
+  /// bed). Untouched (to the minute), nothing changes; changed, the sleep is counted from the new times.
   public func corrected(bed b: String, on o: String, wake w: String) -> Corrected {
     guard !b.isEmpty, !w.isEmpty else { return .refused("Going to bed and waking up need a time.") }
     func after(_ ms: Double, _ from: Double) -> Double {
@@ -65,11 +65,13 @@ extension NightRecord {
       while Clock.ms(d) < from { d = Clock.cal.date(byAdding: .day, value: 1, to: d) ?? d.addingTimeInterval(86400) }
       return Clock.ms(d)
     }
-    let bed = Clock.atClock(id, b)
-    let wake = after(Clock.atClock(id, w), bed + 60000)
-    let on = o.isEmpty ? nil : after(Clock.atClock(id, o), bed)
+    // the sheet shows minutes: a time left at its minute keeps the stored one, seconds and all
+    func kept(_ new: Double, _ old: Double?) -> Double { old.map { floor($0 / 60000) == floor(new / 60000) ? $0 : new } ?? new }
+    let bed = kept(Clock.atClock(id, b), self.bed)
+    let wake = kept(after(Clock.atClock(id, w), bed + 60000), self.wake)
+    let on = o.isEmpty ? nil : kept(after(Clock.atClock(id, o), bed), self.on)
     if let on, on > wake { return .refused("Falling asleep has to be between going to bed and waking up.") }
-    if bed == self.bed && wake == self.wake && on == self.on { return .night(self) }
+    if bed == self.bed && wake == self.wake && on == self.on { return .unchanged }
     var n = self
     n.bed = bed; n.on = on; n.wake = wake
     n.asleepMin = max(0, JS.round((wake - (on ?? wake)) / 60000 - JS.or0(awakeMin)))

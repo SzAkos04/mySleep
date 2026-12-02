@@ -117,6 +117,7 @@ public final class NightStore {
     switch n.corrected(bed: bed, on: on, wake: wake) {
     case .refused(let e): return e
     case .night(let c): saveNight(c, now: now); return nil
+    case .unchanged: return nil   // not stamped, not sent
     }
   }
 

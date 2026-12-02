@@ -181,6 +181,29 @@ import Foundation
     #expect(try String(contentsOf: dir.appendingPathComponent("nights.unreadable-1000000.json"), encoding: .utf8) == "{ broken")
   }
 
+  // The times as the sheet shows them (HH:MM) sent back unchanged (audit 2026-12-02: the stored
+  // times carry seconds, so they did not match, and the night was counted again from bed to wake: 390
+  // asleep became 450, stamped and sent). Unchanged: the night, its ts and dirty stay as they were.
+  // A field really changed keeps the others' exact times; a blank fell-asleep is no sleep.
+  @Test func theTimesSentBackUnchangedChangeNothing() async {
+    let s = NightStore(), server = Server()
+    var n = NightRecord(id: "2026-10-29")
+    n.bed = at(29, 23, 0) + 4321; n.on = at(29, 23, 30) + 12345; n.wake = at(30, 7, 0) + 5678; n.asleepMin = 390; n.awakeMin = 60
+    s.saveNight(n, now: t0)
+    _ = await s.sync(now: t0, send: server.send)
+    let before = s.state
+    #expect(s.correct("2026-10-29", bed: "23:00", on: "23:30", wake: "07:00", now: t0.addingTimeInterval(60)) == nil)
+    #expect(s.state == before && s.dirtyCount == 0)
+
+    #expect(s.correct("2026-10-29", bed: "23:00", on: "23:30", wake: "07:30", now: t0.addingTimeInterval(60)) == nil)
+    let c = s.state.nights["2026-10-29"]
+    #expect(c?.bed == n.bed && c?.on == n.on && c?.wake == at(30, 7, 30))
+    #expect(c?.asleepMin == 8 * 60 - 60 && s.dirtyCount == 1)
+
+    #expect(s.correct("2026-10-29", bed: "23:00", on: "", wake: "07:30", now: t0.addingTimeInterval(120)) == nil)
+    #expect(s.state.nights["2026-10-29"]?.on == nil && s.state.nights["2026-10-29"]?.asleepMin == 0)
+  }
+
   // Durable saves (audit 2026-12-02): nothing is taken as done before the store is saved, and an
   // empty store is never written over a file that could not be read.
   struct Folder {
