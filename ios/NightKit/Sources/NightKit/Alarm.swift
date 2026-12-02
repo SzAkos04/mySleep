@@ -44,7 +44,7 @@ public enum AlarmPhase: Sendable { case none, set, ringing, snoozed }
 /// Moving the alarm: `schedule` cancels it and sets it for a date. When that fails, the alarm it had
 /// (`old`, if still to come) is set again: a move that fails must not leave no alarm at all.
 public enum AlarmMove {
-  public static func run(from old: Date?, to new: Date, now: Date, schedule: (Date) async throws -> Void) async -> (at: Date?, error: Error?) {
+  public static func run(from old: Date?, to new: Date, now: Date, isolation: isolated (any Actor)? = #isolation, schedule: (Date) async throws -> Void) async -> (at: Date?, error: Error?) {
     do { try await schedule(new); return (new, nil) } catch {
       guard let old, old > now, (try? await schedule(old)) != nil else { return (nil, error) }
       return (old, error)
@@ -82,4 +82,53 @@ public enum AlarmTest: Equatable, Sendable {
     case .failed(let why): "The alarm did not ring: \(why)"
     }
   }
+}
+
+/// What sets the system alarm (AlarmKit in the app, a stand-in in the tests).
+@MainActor public protocol AlarmScheduler: AnyObject {
+  func allowed() async -> Bool
+  /// Ours set for `at`, replacing the one there was.
+  func schedule(at: Date) async throws
+  func cancel()
+}
+
+/// The alarm as the system confirmed it (`at`), and whose it is: the night's, or Settings' 20 s test's.
+@MainActor public final class AlarmKeeper {
+  public enum Owner: Sendable { case night, test }
+  public private(set) var at: Date?
+  public private(set) var owner: Owner?
+  /// Why the last `set` did not schedule (nil: it did).
+  public private(set) var lastError: String?
+  let scheduler: AlarmScheduler
+  let now: () -> Date
+  public init(_ scheduler: AlarmScheduler, now: @escaping () -> Date = Date.init) { self.scheduler = scheduler; self.now = now }
+
+  @discardableResult
+  public func set(at date: Date, for who: Owner) async -> Bool {
+    lastError = nil
+    guard await scheduler.allowed() else { lastError = "not allowed"; return false }
+    // when the move fails, only this owner's own earlier time is put back, never another's as if it were this one's
+    let back = owner == who ? at : nil
+    let r = await AlarmMove.run(from: back, to: date, now: now()) { try await scheduler.schedule(at: $0) }
+    if let e = r.error {
+      lastError = "\(e)"
+      if r.at == nil { if at != nil { scheduler.cancel() }; at = nil; owner = nil } else { at = r.at }
+      return false
+    }
+    at = r.at; owner = who
+    return true
+  }
+
+  public func cancel() { scheduler.cancel(); at = nil; owner = nil }
+
+  /// A night starting: its alarm at the plan's wake time, or none at all; the test's goes either way.
+  /// The time the system confirmed, which is what the night screen and the lock screen show; nil: no alarm.
+  public func night(_ plan: AlarmPlan?) async -> Date? {
+    guard let p = plan else { cancel(); return nil }
+    await set(at: p.at, for: .night)
+    return at
+  }
+
+  /// Settings' test still owns the alarm (a night started meanwhile took it).
+  public var testOwns: Bool { owner == .test }
 }

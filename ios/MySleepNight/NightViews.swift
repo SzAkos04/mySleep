@@ -27,11 +27,15 @@ struct NightScreen: View {
             .contentTransition(.numericText()).animation(.smooth(duration: 0.8), value: ctx.date)
             .scaleEffect(lit ? 1 : 0.94)
           Group {
-            if let plan = engine.plan {
-              Text("Alarm \(plan.label())").font(.title3).foregroundStyle(.white.opacity(lit ? 0.75 : 0.18)).padding(.top, 14)
-              if lit { Text("Up to \(duration(max(0, plan.at.timeIntervalSince(ctx.date) / 60))) of sleep").font(.subheadline).foregroundStyle(Theme.text2).padding(.top, 4) }
-              if lit && alarm.phase == .none {
-                Text("Alarms are not allowed for mySleep, so nothing will wake you. Allow them in iOS Settings, or set one in Clock.")
+            // the time the system confirmed, never only the one asked for
+            if let plan = engine.plan, let at = engine.alarmAt {
+              Text("Alarm \(at == plan.at ? plan.label() : InstallStatus.clock(at, .current))").font(.title3).foregroundStyle(.white.opacity(lit ? 0.75 : 0.18)).padding(.top, 14)
+              if lit { Text("Up to \(duration(max(0, at.timeIntervalSince(ctx.date) / 60))) of sleep").font(.subheadline).foregroundStyle(Theme.text2).padding(.top, 4) }
+            } else if engine.plan != nil {
+              Text("No alarm set").font(.title3).foregroundStyle(Theme.warn.opacity(lit ? 1 : 0.4)).padding(.top, 14)
+              if lit {
+                Text(alarm.allowed == false ? "Alarms are not allowed for mySleep, so nothing will wake you. Allow them in iOS Settings, or set one in Clock."
+                                            : "The system did not take the alarm, so nothing will wake you. Set one in Clock.")
                   .font(.footnote).foregroundStyle(Theme.warn).multilineTextAlignment(.center).padding(.horizontal, 36).padding(.top, 10)
               }
             } else if lit {

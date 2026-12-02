@@ -6,14 +6,10 @@ import SwiftUI
 /// sets it for the wake time when the night starts; in the smart window it brings it forward to now.
 /// The sound is the app's piano with its rise in the file (alarm-rise.wav, from scripts/make-alarm-rise.py):
 /// the system plays it at full volume from the first instant, so it starts near silence by itself.
-@MainActor final class AlarmController: ObservableObject {
+@MainActor final class AlarmController: ObservableObject, AlarmScheduler {
   typealias Phase = AlarmPhase
   @Published private(set) var phase: Phase = .none
   @Published private(set) var allowed: Bool?
-  /// Why the last set() did not schedule (nil: it did).
-  private(set) var lastError: String?
-  /// When ours is set for (nil: none), so a move that fails can put it back (AlarmMove).
-  private(set) var setFor: Date?
   /// Each change of phase, as AlarmKit reports it (the engine follows the morning with it).
   var onPhase: ((Phase, Phase) -> Void)?
   var log: (String, [String: Any]) -> Void = { _, _ in }
@@ -41,12 +37,9 @@ import SwiftUI
     return allowed == true
   }
 
-  /// Ours set for `date`, replacing the one there was; if that fails, the one there was stays.
-  /// True: set for `date`.
-  @discardableResult
-  func set(at date: Date) async -> Bool {
-    lastError = nil
-    guard await ask() else { lastError = "not allowed"; return false }
+  /// Ours set for `at`, replacing the one there was (AlarmKeeper decides when, and what is put back).
+  func allowed() async -> Bool { await ask() }
+  func schedule(at date: Date) async throws {
     let attributes = AlarmAttributes<NightAlarm>(
       presentation: AlarmPresentation(alert: .init(
         title: "Good morning",
@@ -54,33 +47,20 @@ import SwiftUI
         secondaryButton: AlarmButton(text: "Snooze", textColor: .white, systemImageName: "zzz"),
         secondaryButtonBehavior: .countdown)),
       tintColor: Theme.accent)
-    let (manager, id) = (manager, id)
-    let r = await AlarmMove.run(from: setFor, to: date, now: Date()) { at in
-      try? manager.cancel(id: id)
-      let config = AlarmManager.AlarmConfiguration(
-        countdownDuration: Alarm.CountdownDuration(preAlert: nil, postAlert: Double(AlarmPlan.snoozeMinutes) * 60),
-        schedule: .fixed(at), attributes: attributes, sound: .named("alarm-rise.wav"))
-      _ = try await manager.schedule(id: id, configuration: config)
-    }
-    setFor = r.at
-    if let e = r.error {
-      lastError = "\(e)"
-      log("alarm-failed", ["error": "\(e)", "kept": r.at.map { Int64($0.timeIntervalSince1970 * 1000) } as Any? ?? NSNull()])
-      return false
-    }
+    try? manager.cancel(id: id)
+    let config = AlarmManager.AlarmConfiguration(
+      countdownDuration: Alarm.CountdownDuration(preAlert: nil, postAlert: Double(AlarmPlan.snoozeMinutes) * 60),
+      schedule: .fixed(date), attributes: attributes, sound: .named("alarm-rise.wav"))
+    do { _ = try await manager.schedule(id: id, configuration: config) }
+    catch { log("alarm-failed", ["error": "\(error)", "at": Int64(date.timeIntervalSince1970 * 1000)]); throw error }
     phase = .set
     log("alarm-set", ["at": Int64(date.timeIntervalSince1970 * 1000)])
-    return true
   }
-
-  /// The smart window, the sleeper stirring: ring now.
-  @discardableResult
-  func ringNow() async -> Bool { await set(at: Date().addingTimeInterval(2)) }
 
   func cancel() {
     try? manager.cancel(id: id)
     if phase != .none { log("alarm-cancelled", [:]) }
-    phase = .none; setFor = nil
+    phase = .none
   }
 
   func stop() { try? manager.stop(id: id) }

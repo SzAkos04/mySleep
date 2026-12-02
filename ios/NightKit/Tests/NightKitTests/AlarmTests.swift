@@ -171,3 +171,68 @@ import AVFoundation
     #expect(![AlarmTest.idle, .heard, .denied, .failed("x")].contains { $0.busy })
   }
 }
+
+/// The alarm as the system confirmed it, and whose it is: the night's or the test's (audit
+/// 2026-12-02). The night screen and the lock screen card showed the plan's time when scheduling had
+/// failed; a night started with the alarm off while the 20 s test ran left the test's alarm to ring.
+@MainActor @Suite struct Keeping {
+  struct Refused: Error {}
+  final class FakeScheduler: AlarmScheduler {
+    var allow = true, refuse: Set<Date> = [], did: [String] = []
+    func allowed() async -> Bool { allow }
+    func schedule(at d: Date) async throws { did.append("set \(d.timeIntervalSince1970)"); if refuse.contains(d) { throw Refused() } }
+    func cancel() { did.append("cancel") }
+  }
+  let plan = AlarmPlan(from: at(6, 15, day: 29), at: at(6, 45, day: 29))
+  let evening = at(23, 0)
+
+  @Test func alarmsNotAllowedNoAlarmShown() async {
+    let s = FakeScheduler(); s.allow = false
+    let k = AlarmKeeper(s, now: { self.evening })
+    #expect(await k.night(plan) == nil)
+    #expect(k.at == nil && k.lastError != nil && !s.did.contains { $0.hasPrefix("set") })
+  }
+
+  @Test func allowedButTheSystemRefusesNoAlarmShown() async {
+    let s = FakeScheduler(); s.refuse = [plan.at]
+    let k = AlarmKeeper(s, now: { self.evening })
+    #expect(await k.night(plan) == nil)
+    #expect(k.at == nil && k.lastError != nil)
+  }
+
+  // the smart window brings it forward and that fails: the wake time is put back, and shown
+  @Test func aMoveThatFailsShowsTheTimePutBack() async {
+    let s = FakeScheduler()
+    var now = evening
+    let k = AlarmKeeper(s, now: { now })
+    #expect(await k.night(plan) == plan.at)
+    now = at(6, 20, day: 29); s.refuse = [at(6, 20, day: 29).addingTimeInterval(2)]
+    #expect(await k.set(at: now.addingTimeInterval(2), for: .night) == false)
+    #expect(k.at == plan.at && k.owner == .night)
+  }
+
+  // the test running, then a night with the alarm off: the test's alarm goes, no alarm is left
+  @Test func aNightWithTheAlarmOffEndsTheTestsAlarm() async {
+    let s = FakeScheduler()
+    let k = AlarmKeeper(s, now: { self.evening })
+    #expect(await k.set(at: evening.addingTimeInterval(20), for: .test))
+    #expect(await k.night(nil) == nil)
+    #expect(k.at == nil && k.owner == nil && s.did.last == "cancel")
+  }
+
+  // the test running, then a night with the alarm on: the alarm is the night's; and if the night's
+  // cannot be set, the test's is not put back as if it were the night's
+  @Test func aNightWithTheAlarmOnTakesItFromTheTest() async {
+    let s = FakeScheduler()
+    let k = AlarmKeeper(s, now: { self.evening })
+    _ = await k.set(at: evening.addingTimeInterval(20), for: .test)
+    #expect(await k.night(plan) == plan.at)
+    #expect(k.owner == .night && k.at == plan.at)
+
+    let s2 = FakeScheduler(); s2.refuse = [plan.at]
+    let k2 = AlarmKeeper(s2, now: { self.evening })
+    _ = await k2.set(at: evening.addingTimeInterval(20), for: .test)
+    #expect(await k2.night(plan) == nil)
+    #expect(k2.at == nil && k2.owner == nil && s2.did.last == "cancel")
+  }
+}

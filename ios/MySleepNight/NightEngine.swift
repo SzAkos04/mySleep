@@ -11,7 +11,9 @@ import UIKit
   @Published private(set) var night: Night?
   @Published private(set) var level: Double?       // the last second's loudness, nil = nothing heard
   @Published private(set) var saved: Date?
-  @Published private(set) var plan: AlarmPlan?     // tonight's alarm, nil = none
+  @Published private(set) var plan: AlarmPlan?     // tonight's alarm as set, nil = none
+  /// When the system will ring it, as it confirmed (AlarmKeeper): what the night screen and the card show.
+  @Published private(set) var alarmAt: Date?
   /// The night just finished: what the morning screen shows, and which night to open in the Journal.
   struct Finished {
     let id: String, file: URL, bed: Date, end: Date, heardMinutes: Int
@@ -21,6 +23,7 @@ import UIKit
   @Published private(set) var ringingEarly = 0   // the alarm screen: how early it rang (0: at the wake time)
 
   let alarm = AlarmController()
+  private lazy var keeper = AlarmKeeper(alarm)
   var onFinished: (() -> Void)?   // the night saved: send it up
   private var smart = false, rangEarly = false, lastCheck: Int64 = 0
   private var tally = WakeTally()
@@ -78,18 +81,20 @@ import UIKit
     // the alarm first: whatever happens to the microphone, it rings at the wake time
     if let p = plan {
       n.log("night", ["ringFrom": Int64(p.from.timeIntervalSince1970 * 1000), "ringAt": Int64(p.at.timeIntervalSince1970 * 1000), "smart": smart])
-      await alarm.set(at: p.at)
     }
+    // with the alarm off, a test's alarm still waiting goes too; not set, the screens say so
+    alarmAt = await keeper.night(plan)
+    if plan != nil && alarmAt == nil { n.log("alarm-unset", ["error": keeper.lastError ?? "?"]) }
     do { try startAudio(reason: "start") } catch {
       // no night without the microphone (a call, say): back to the evening, which says why; the
       // alarm stays set
       night = nil; nightForQueue = nil; plan = nil
-      let set = alarm.phase == .set ? " The alarm is still set." : ""
+      let set = alarmAt != nil ? " The alarm is still set." : ""
       throw NSError(domain: "mySleep", code: 2, userInfo: [NSLocalizedDescriptionKey: "The microphone could not start (\(error.localizedDescription)).\(set) Try again in a moment."])
     }
     watch()
     // the lock screen card: only now, while the app is in front, may it be started
-    await live.start(night: n.night, started: Date(timeIntervalSince1970: Double(start) / 1000), plan: plan)
+    await live.start(night: n.night, started: Date(timeIntervalSince1970: Double(start) / 1000), plan: alarmAt == nil ? nil : plan)
     wasHearing = true
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.everySecond() } }
   }
@@ -101,7 +106,7 @@ import UIKit
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    alarm.cancel()
+    keeper.cancel(); alarmAt = nil
     live.end()
     queue.sync { n.tick(at: Self.nowMs); n.log("finish") }
     save(final: true)
@@ -164,7 +169,10 @@ import UIKit
         ringingEarly = early
         queue.async { n.log("wake", ["early": early], at: now) }
         // not moved (AlarmKit refused): the wake-time alarm stays, and the next check tries again
-        Task { if await !alarm.ringNow() { rangEarly = false; ringingEarly = 0 } }
+        Task {
+          if await !keeper.set(at: Date().addingTimeInterval(2), for: .night) { rangEarly = false; ringingEarly = 0 }
+          alarmAt = keeper.at
+        }
       }
     }
   }
@@ -213,21 +221,20 @@ import UIKit
     alarmTest = .waiting(20)
     Task { @MainActor in
       // a night started meanwhile has replaced the test's alarm with its own: hands off
-      var mine: Bool { night == nil && alarmTest != .idle }
+      var mine: Bool { night == nil && alarmTest != .idle && keeper.testOwns }
       let at = Date().addingTimeInterval(20)
       guard await alarm.ask() else { alarmTest = .denied; return }
-      await alarm.set(at: at)
+      guard await keeper.set(at: at, for: .test) else { if night == nil { alarmTest = .failed(keeper.lastError ?? "?") }; return }
       guard mine else { return }
-      if let why = alarm.lastError { alarmTest = .failed(why); return }
       while mine, at.timeIntervalSinceNow > 0 { alarmTest = .waiting(max(1, Int(at.timeIntervalSinceNow.rounded(.up)))); try? await Task.sleep(for: .milliseconds(500)) }
       // it should be ringing within a few seconds of its time
       for _ in 0..<20 where mine && alarm.phase != .ringing { try? await Task.sleep(for: .milliseconds(500)) }
       guard mine else { return }
-      guard alarm.phase == .ringing else { alarm.cancel(); alarmTest = .failed("the system did not ring it"); return }
+      guard alarm.phase == .ringing else { keeper.cancel(); alarmTest = .failed("the system did not ring it"); return }
       alarmTest = .ringing
       while mine, alarm.phase == .ringing { try? await Task.sleep(for: .milliseconds(500)) }
       guard mine else { return }
-      alarm.cancel()   // snoozed: no second ring in 9 minutes
+      keeper.cancel()   // snoozed: no second ring in 9 minutes
       alarmTest = .heard
     }
   }
