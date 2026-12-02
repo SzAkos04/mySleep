@@ -12,9 +12,13 @@ public enum Clock {
   static func pad(_ n: Int) -> String { n < 10 && n >= 0 ? "0\(n)" : "\(n)" }
 
   /// The night a moment belongs to: anything before noon belongs to the day before.
-  public static func nightId(_ ms: Double) -> String { id(of: date(ms - 12 * 3600e3)) }
-  static func id(of d: Date) -> String {
-    let c = cal.dateComponents([.year, .month, .day], from: d)
+  public static func nightId(_ ms: Double, calendar: Calendar = .current) -> String {
+    // by the local clock, not 12 hours back: on the days the clocks change those are 11 or 13
+    let d = date(ms), day = calendar.startOfDay(for: d)
+    return id(of: calendar.component(.hour, from: d) < 12 ? calendar.date(byAdding: .day, value: -1, to: day) ?? day : day, calendar: calendar)
+  }
+  static func id(of d: Date, calendar: Calendar = cal) -> String {
+    let c = calendar.dateComponents([.year, .month, .day], from: d)
     return "\(c.year ?? 1970)-\(pad(c.month ?? 1))-\(pad(c.day ?? 1))"
   }
   /// (year, month 1-12, day) of a night's id.
