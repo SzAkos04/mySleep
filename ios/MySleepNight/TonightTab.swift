@@ -51,10 +51,10 @@ struct EveningView: View {
             }
             Spacer()
             Button { nav.tab = .settings } label: {
-              Image(systemName: server.pairing == nil ? "icloud.slash" : server.problem == nil ? "checkmark.icloud" : "exclamationmark.icloud")
+              Image(systemName: server.pairing == nil ? "icloud.slash" : data.connection(server).ok ? "checkmark.icloud" : "exclamationmark.icloud")
                 .contentTransition(.symbolEffect(.replace))
                 .font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
-                .foregroundStyle(server.pairing != nil && server.problem == nil ? Theme.good : Theme.warn)
+                .foregroundStyle(server.pairing != nil && data.connection(server).ok ? Theme.good : Theme.warn)
                 .background(Theme.card, in: Circle())
             }
             .buttonStyle(Pressable())

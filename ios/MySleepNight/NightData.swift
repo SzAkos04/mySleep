@@ -88,6 +88,12 @@ import Foundation
     persist(); syncSoon()
   }
 
+  /// What the screens say of the connection: the sync's result with the log upload's (ConnectionView).
+  func connection(_ server: ServerLink) -> ConnectionView {
+    ConnectionView.make(upload: server.problem, lastUpload: server.lastUpload, sync: syncResult,
+                        lastSynced: store.state.lastSynced.map { Date(timeIntervalSince1970: $0 / 1000) }, pending: store.dirtyCount)
+  }
+
   /// Waits for the saves still on their way.
   func flush() { writer.sync {} }
 

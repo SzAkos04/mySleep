@@ -180,3 +180,26 @@ extension NightState {
       target: .init(bed: Clock.toNoon(settings.bedtime), wake: Clock.toNoon(settings.wake), label: "\(settings.bedtime)–\(settings.wake)"))
   }
 }
+
+/// What Tonight's server button and Settings' server row say of the connection: all well or not, and
+/// in words. The sync's own result counts, not only the log upload's (a 500 from /api/sync with an
+/// edit waiting showed all well, 2026-12-02), with what waits to go up and when a sync last went through.
+public struct ConnectionView: Equatable, Sendable {
+  public let ok: Bool
+  public let detail: String
+  public static func make(upload: String?, lastUpload: Date?, sync: NightStore.SyncResult?, lastSynced: Date?, pending: Int, calendar: Calendar = .current) -> ConnectionView {
+    let clock = { InstallStatus.clock($0, calendar) }
+    let waits = pending > 0 ? "\(pending) change\(pending == 1 ? "" : "s") to send" : nil
+    let last = lastSynced.map { "last synced \(clock($0))" }
+    func trouble(_ what: String) -> ConnectionView { ConnectionView(ok: false, detail: ([what] + [waits, last].compactMap { $0 }).joined(separator: " · ")) }
+    switch sync {
+    case .unauthorized?: return trouble("The server does not know this app any more: run scripts/pair.sh on the Mac and open the link here")
+    case .offline?: return trouble("The server could not be reached")
+    case .failed(let code)?: return trouble("The server could not take the nights (\(code))")
+    case .synced?, nil:
+      if let upload { return trouble(upload) }
+      let done = lastSynced.map { "Synced \(clock($0))" } ?? lastUpload.map { "Last sent \(clock($0))" } ?? "Nothing sent yet"
+      return ConnectionView(ok: true, detail: ([done] + [waits].compactMap { $0 }).joined(separator: " · "))
+    }
+  }
+}

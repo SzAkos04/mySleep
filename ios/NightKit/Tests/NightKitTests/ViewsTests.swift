@@ -41,3 +41,29 @@ import Foundation
     #expect(NightStore().trends(days: 7)?.empty == "Trends start after a couple of nights.")
   }
 }
+
+/// The connection as the screens show it (audit 2026-12-02): the device status 200 and a log sent
+/// earlier, but /api/sync answering 500 with an edit waiting, showed all well. The sync's own result
+/// counts, with what waits and when the last sync was confirmed.
+@Suite struct Connection {
+  var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Budapest")!; return c }
+  func t(_ h: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: h, minute: m))! }
+
+  @Test func theSyncRefusedWithAnEditWaitingIsNotAllWell() {
+    let v = ConnectionView.make(upload: nil, lastUpload: t(6, 55), sync: .failed(500), lastSynced: t(6, 50), pending: 1, calendar: cal)
+    #expect(!v.ok)
+    #expect(v.detail.contains("500") && v.detail.contains("1 change to send") && v.detail.contains("last synced 06:50"))
+  }
+
+  @Test func signedOutAndUnreachableSaySo() {
+    let out = ConnectionView.make(upload: nil, lastUpload: nil, sync: .unauthorized, lastSynced: t(6, 50), pending: 0, calendar: cal)
+    #expect(!out.ok && out.detail.contains("scripts/pair.sh"))
+    let off = ConnectionView.make(upload: nil, lastUpload: nil, sync: .offline, lastSynced: t(6, 50), pending: 2, calendar: cal)
+    #expect(!off.ok && off.detail.contains("could not be reached") && off.detail.contains("2 changes to send") && off.detail.contains("last synced 06:50"))
+  }
+
+  @Test func allWellAgainAfterTheNextSync() {
+    let v = ConnectionView.make(upload: nil, lastUpload: t(6, 55), sync: .synced, lastSynced: t(7, 10), pending: 0, calendar: cal)
+    #expect(v.ok && v.detail == "Synced 07:10")
+  }
+}

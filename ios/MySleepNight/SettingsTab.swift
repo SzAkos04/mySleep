@@ -21,8 +21,9 @@ struct SettingsTab: View {
           Row(icon: "clock", tint: install.level == .fine || install.level == .unknown ? Theme.accent : Theme.warn, title: install.title,
               detail: install.detail, detailWarn: install.level != .fine && install.level != .unknown)
           if let p = server.pairing {
-            Row(icon: "checkmark.icloud", tint: Theme.good, title: "Sends to \(p.server.host ?? "your server")",
-                detail: server.problem ?? server.lastUpload.map { "Last sent \(InstallStatus.clock($0, .current))" } ?? "Nothing sent yet", detailWarn: server.problem != nil)
+            let c = data.connection(server)
+            Row(icon: c.ok ? "checkmark.icloud" : "exclamationmark.icloud", tint: c.ok ? Theme.good : Theme.warn, title: "Sends to \(p.server.host ?? "your server")",
+                detail: c.detail, detailWarn: !c.ok)
           } else {
             Row(icon: "icloud.slash", tint: Theme.warn, title: "Not paired with your server",
                 detail: "Run scripts/pair.sh on the Mac, paste the link here and tap it", detailWarn: true)
