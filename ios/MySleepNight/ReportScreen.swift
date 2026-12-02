@@ -149,9 +149,10 @@ private struct CorrectSheet: View {
     if let on = times.on {
       HStack {
         Text("Fell asleep"); Spacer()
-        DatePicker("Fell asleep", selection: Binding(get: { on }, set: { times.on = $0 }), displayedComponents: .hourAndMinute).labelsHidden()
+        // the ✕ before the time, so the three times end on one line
         Button { times.removeFellAsleep() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text2) }
           .buttonStyle(Pressable()).accessibilityLabel("No sleep")
+        DatePicker("Fell asleep", selection: Binding(get: { on }, set: { times.on = $0 }), displayedComponents: .hourAndMinute).labelsHidden()
       }
       .padding(.horizontal, 16).padding(.vertical, 8)
     } else {

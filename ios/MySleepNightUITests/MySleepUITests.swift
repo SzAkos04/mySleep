@@ -79,6 +79,22 @@ final class MySleepUITests: XCTestCase {
     XCTAssertEqual(small, 48, accuracy: 1)
   }
 
+  /// The three times in the correction sheet end on one line (2 December: the ✕ beside "Fell asleep"
+  /// pushed its time out of line with the other two).
+  func testTheCorrectedTimesLineUp() {
+    tab("Journal")
+    XCTAssertTrue(shows(app.buttons["nightCard"]))
+    app.buttons["nightCard"].tap()
+    XCTAssertTrue(shows(app.buttons["More"]))
+    app.buttons["More"].tap()
+    XCTAssertTrue(shows(app.buttons["Correct the times"]))
+    app.buttons["Correct the times"].tap()
+    XCTAssertTrue(shows(app.buttons["No sleep"]))
+    let ends = app.datePickers.allElementsBoundByIndex.map(\.frame.maxX)
+    XCTAssertEqual(ends.count, 3)
+    XCTAssertEqual((ends.max() ?? 0) - (ends.min() ?? 0), 0, accuracy: 1)
+  }
+
   func testTheJournalGoesBackAMonthAndForward() {
     tab("Journal")
     XCTAssertTrue(shows(app.buttons["Previous month"]))
