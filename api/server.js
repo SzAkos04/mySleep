@@ -167,6 +167,13 @@ async function readBody(req) {
 }
 function needUser(req) { const u = readSession(req); if (!u) throw new HttpError(401, 'not signed in'); return u; }
 
+// The operator (scripts/pair.mjs --create, with DATA_DIR/secret): signed like the cookie, a minute long.
+function needOperator(req) {
+  const m = (req.headers.authorization || '').match(/^Operator (operator:(\d+))\.([\w-]+)$/);
+  const sig = m && Buffer.from(m[3]), want = m && Buffer.from(mac(m[1]));
+  if (!m || sig.length !== want.length || !crypto.timingSafeEqual(sig, want) || +m[2] < Date.now()) throw new HttpError(401, 'not the operator');
+}
+
 /* ---------- devices: mySleep Night, the native app ----------
    It pairs with a token (scripts/pair.mjs asks POST /api/devices for it): shown once, kept here only
    as a hash. With it the app may sync its nights and settings, upload its nights' logs and say when
@@ -191,6 +198,21 @@ const routes = {
   'GET /api/health/app': (req, res) => {
     const r = appStatus(db.users, Date.now(), APP_SILENT_HOURS * 3600e3);
     json(res, r.ok ? 200 : 503, r);
+  },
+
+  // a profile, made by the operator (the first one, on an empty DATA_DIR); one of that name is kept and returned
+  'POST /api/profiles': async (req, res) => {
+    needOperator(req);
+    const body = await readBody(req);
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : '';
+    if (!name) throw new HttpError(400, 'a profile needs a name');
+    const same = db.users.filter(u => u.name === name);
+    if (same.length > 1) throw new HttpError(409, 'several profiles have that name: pair by id');
+    if (same.length) return json(res, 200, { id: same[0].id, name, created: false });
+    const user = { id: crypto.randomBytes(12).toString('base64url'), name, created: new Date().toISOString() };
+    db.users.push(user);
+    saveDb();
+    json(res, 201, { id: user.id, name, created: true });
   },
 
   'GET /api/devices': (req, res) => json(res, 200, (needUser(req).devices || []).map(publicDevice)),

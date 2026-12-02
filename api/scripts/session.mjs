@@ -11,7 +11,16 @@ export const readDb = dir => { try { return JSON.parse(fs.readFileSync(path.join
 export function profile(dir, who) {
   const users = readDb(dir).users, found = who ? users.filter(u => u.id === who || u.name === who) : users;
   if (found.length === 1) return found[0];
-  throw new Error(`No single match. Profiles in ${dir}:\n` + users.map(u => `  ${u.id}  ${u.name}`).join('\n'));
+  if (!users.length) throw new Error(`No profile in ${dir} yet. Make the first one and pair with it:\n  docker compose exec -T api node scripts/pair.mjs --create <name>`);
+  throw new Error(`No single match${who ? ` for "${who}"` : ''}: name one of the profiles in ${dir}, or --create <name> a new one:\n` + users.map(u => `  ${u.id}  ${u.name}`).join('\n'));
+}
+
+// The operator's own credential (DATA_DIR/secret, like the cookie): only for what no profile can do
+// yet, making a profile. Sent as "Authorization: Operator <token>"; good for a minute.
+export function operatorToken(dir) {
+  const secret = fs.readFileSync(path.join(dir, 'secret'), 'utf8').trim();
+  const p = 'operator:' + (Date.now() + 60e3);
+  return p + '.' + crypto.createHmac('sha256', secret).update(p).digest('base64url');
 }
 
 // The cookie's name follows the address the server is behind: https gets the __Host- one (server.js reads it).

@@ -290,6 +290,23 @@ test('a body that is not JSON is refused, and one that is too large', async () =
   assert.equal((await fetch(base + '/api/sync', { method: 'POST', headers: { cookie, ...same }, body: '{"since":0,"changes":"no"}' })).status, 200, 'changes that are not a list are none');
 });
 
+test('a profile is made only by the operator (DATA_DIR/secret), with a name, and never twice', async () => {
+  const { operatorToken } = await import('../scripts/session.mjs');
+  const make = (authorization, body = { name: 'Made' }) => fetch(base + '/api/profiles', { method: 'POST', headers: { 'content-type': 'application/json', ...(authorization ? { authorization } : {}) }, body: JSON.stringify(body) });
+  assert.equal((await make()).status, 401);                                    // nobody
+  assert.equal((await fetch(base + '/api/profiles', { method: 'POST', headers: { cookie, 'sec-fetch-site': 'same-origin' }, body: '{"name":"x"}' })).status, 401);   // a profile's session is not the operator
+  const good = operatorToken(DATA);
+  assert.equal((await make('Operator ' + good.replace(/.$/, c => c === 'A' ? 'B' : 'A'))).status, 401);   // forged
+  const secret = fs.readFileSync(path.join(DATA, 'secret'), 'utf8').trim(), p = 'operator:' + (Date.now() - 1000);
+  assert.equal((await make('Operator ' + p + '.' + crypto.createHmac('sha256', secret).update(p).digest('base64url'))).status, 401);   // expired
+  assert.equal((await make('Operator ' + good, { name: '  ' })).status, 400);
+  const first = await make('Operator ' + good);
+  assert.equal(first.status, 201);
+  const again = await make('Operator ' + operatorToken(DATA));
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).id, (await first.json()).id);
+});
+
 test('the debug route takes GET and PUT, and a log not too large', async () => {
   const url = base + '/api/debug/2026-12-24';
   assert.equal((await fetch(url, { method: 'DELETE', headers: { cookie, ...same } })).status, 405);
