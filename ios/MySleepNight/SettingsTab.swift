@@ -52,11 +52,16 @@ struct SettingsTab: View {
           Button {
             engine.startAlarmTest()
           } label: {
-            VStack(alignment: .leading, spacing: 1) {
-              Label("Alarm test in 20 seconds", systemImage: "alarm.fill")
-              Text(engine.alarmTest.text ?? "The same alarm as at night; lock the phone and listen")
-                .font(.footnote).foregroundStyle(engine.alarmTest.warns ? Theme.warn : Theme.text2)
-                .contentTransition(.numericText())
+            // like the rows above: the icon on its own, the line under the title beside it
+            HStack(spacing: 12) {
+              Image(systemName: "alarm.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.bg)
+                .frame(width: 30, height: 30).background(engine.alarmTest.warns ? Theme.warn : Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Alarm test in 20 seconds")
+                Text(engine.alarmTest.text ?? "The same alarm as at night; lock the phone and listen")
+                  .font(.footnote).foregroundStyle(engine.alarmTest.warns ? Theme.warn : Theme.text2)
+                  .contentTransition(.numericText())
+              }
             }
             .animation(.snappy(duration: 0.25), value: engine.alarmTest)
           }

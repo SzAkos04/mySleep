@@ -52,7 +52,7 @@ struct NightPicture: View {
     let t = timeline, states = Array(t.states), events = Array(t.events), E = max(states.count, 1)
     let sH: CGFloat = full ? 34 : 30, rowH: CGFloat = full ? 18 : 10, top = sH + 8
     let evY = top + 3 * rowH + 8
-    let height: CGFloat = full ? evY + 34 : 66
+    let height: CGFloat = full ? evY + 34 : top + rowH   // small: ends with its bars
     Canvas { ctx, size in
       let left: CGFloat = full ? 42 : 0, w = size.width - left
       let x = { (e: Int) in left + CGFloat(e) / CGFloat(E) * w }
@@ -94,7 +94,9 @@ struct NightPicture: View {
       while h < end {
         let hx = x(Int(h.timeIntervalSince(startDate) / 30))
         ctx.stroke(Path { $0.move(to: CGPoint(x: hx, y: 0)); $0.addLine(to: CGPoint(x: hx, y: evY + 14)) }, with: .color(Color.white.opacity(0.14)), lineWidth: 0.5)
-        ctx.draw(Text(h, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute()).font(.system(size: 9)).foregroundStyle(Theme.text2), at: CGPoint(x: hx, y: evY + 26), anchor: .center)
+        if hx <= size.width - 13 {   // an hour too near the edge to show whole keeps its line, not a cut label
+          ctx.draw(Text(h, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute()).font(.system(size: 9)).foregroundStyle(Theme.text2), at: CGPoint(x: hx, y: evY + 26), anchor: .center)
+        }
         h = h.addingTimeInterval(3600)
       }
     }

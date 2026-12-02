@@ -67,6 +67,18 @@ final class MySleepUITests: XCTestCase {
     XCTAssertGreaterThanOrEqual(app.tabBars.firstMatch.frame.minY - hint.frame.maxY, 16)
   }
 
+  /// The small night picture ends where its bars end (2 December: 18 pt of nothing under it left the
+  /// report's first card with twice the room at the bottom as at the top).
+  func testTheSmallNightPictureHasNoEmptyBandUnderIt() {
+    tab("Journal")
+    XCTAssertTrue(shows(app.buttons["nightCard"]))
+    app.buttons["nightCard"].tap()
+    let pictures = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'The night:'"))
+    XCTAssertTrue(shows(pictures.firstMatch))
+    let small = pictures.allElementsBoundByIndex.map(\.frame.height).min() ?? 0
+    XCTAssertEqual(small, 48, accuracy: 1)
+  }
+
   func testTheJournalGoesBackAMonthAndForward() {
     tab("Journal")
     XCTAssertTrue(shows(app.buttons["Previous month"]))
