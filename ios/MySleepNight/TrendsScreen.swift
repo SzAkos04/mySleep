@@ -87,7 +87,8 @@ struct TrendsScreen: View {
         RuleMark(y: .value("Bedtime", Self.flip(t.bed))).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Theme.text2)
         RuleMark(y: .value("Wake", Self.flip(t.wake))).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Theme.text2)
       }
-      .chartYScale(domain: 600...1260)
+      .chartYScale(domain: TrendsView.windowRange)
+      .chartPlotStyle { $0.clipped() }   // the target lines too: nothing drawn over the card above
       .chartYAxis { AxisMarks(values: [660, 780, 900, 1020, 1140, 1260]) { v in AxisGridLine().foregroundStyle(Color.white.opacity(0.14)); AxisValueLabel { if let m = v.as(Double.self) { Text(Self.clock(Self.flip(m))).font(.caption2) } } } }
       .chartXAxis { AxisMarks { v in AxisValueLabel { if let id = v.as(String.self) { Text(labels[id] ?? "").font(.caption2) } } } }
       .frame(height: 170).padding(.top, 10)

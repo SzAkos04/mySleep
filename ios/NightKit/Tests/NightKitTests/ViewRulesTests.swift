@@ -152,6 +152,16 @@ import Foundation
     #expect(v.change?.hasSuffix("on the \(period) before") == true)
   }
 
+  // asleep before 22:00 or up after 09:00: cut at the chart's edge, as the hours are at its top (2 Dec
+  // 2026, on the iPhone: a night asleep early drew its bar up out of its card, over the one above)
+  @Test func whenYouSleptStaysInsideItsChart() {
+    let early = V.night("2026-10-27") { $0.on = Clock.atClock("2026-10-27", "13:00"); $0.wake = Clock.atClock("2026-10-27", "10:30") }
+    let v = V.state([early, V.night("2026-10-28")]).trendsView(days: 7, now: now)
+    let w = v.windows?.first { $0.id == "2026-10-27" }
+    #expect(w?.on == TrendsView.windowRange.lowerBound && w?.wake == TrendsView.windowRange.upperBound)
+    #expect(v.windows?.allSatisfy { [$0.on, $0.wake].allSatisfy { $0.map(TrendsView.windowRange.contains) ?? true } } == true)
+  }
+
   @Test func aMonthLabelsTheMondaysWithTheirDate() {
     let many = (0..<14).map { V.night("2026-10-" + Clock.pad(15 + $0)) }
     let v = V.state(many).trendsView(days: 30, now: now)

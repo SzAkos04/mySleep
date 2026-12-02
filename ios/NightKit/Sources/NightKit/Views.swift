@@ -57,6 +57,8 @@ public struct TrendsView: Equatable, Sendable {
   public let scores: [Bar]?, hours: [Bar]?, snoring: [Bar]?
   public let windows: [Window]?
   public let target: Target?
+  /// What "When you slept" shows, in minutes after noon: 22:00 to 09:00; a time outside is cut at the edge.
+  public static let windowRange: ClosedRange<Double> = 600...1260
 }
 
 // What the screens show of the nights: the night's report, the journal's month, the trends.
@@ -185,7 +187,8 @@ extension NightState {
       snoring: chrono.contains { JS.or0($0.snoreMin) != 0 } ? chrono.indices.map { .init(id: chrono[$0].id, label: labels[$0], value: JS.or0(chrono[$0].snoreMin), tone: nil, full: nil) } : nil,
       windows: chrono.indices.map { i in
         let n = chrono[i], both = n.fellAsleep != nil && (n.wake ?? 0) != 0
-        return .init(id: n.id, label: labels[i], on: both ? n.fellAsleep.map(Clock.fromNoon) : nil, wake: both ? n.wake.map(Clock.fromNoon) : nil)
+        let inChart = { (ms: Double) in min(max(Clock.fromNoon(ms), TrendsView.windowRange.lowerBound), TrendsView.windowRange.upperBound) }
+        return .init(id: n.id, label: labels[i], on: both ? n.fellAsleep.map(inChart) : nil, wake: both ? n.wake.map(inChart) : nil)
       },
       target: .init(bed: Clock.toNoon(settings.bedtime), wake: Clock.toNoon(settings.wake), label: "\(settings.bedtime)–\(settings.wake)"))
   }
