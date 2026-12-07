@@ -18,7 +18,7 @@ Generated from `git ls-files` (build output, lock files, binaries, assets and da
 `dev-session.mjs`, `pair.mjs`, `session.mjs`
 
 ## api/test
-`server.test.js`, `status.test.js`
+`devsession.test.js`, `firstprofile.test.js`, `nightreport.test.js`, `server.test.js`, `status.test.js`
 
 ## docs/dev
 `ALGS_MASTER_PROMPT.md`, `FIRKA_PLAYBOOK.md`, `MVP.md`, `NATIVE_PLAN.md`, `SERVER_MASTER_PROMPT.md`, `SOUND_ANALYSIS.md`, `SWIFT_PORT.md`, `design-draft-v2.html`, `design-draft.html`, `structure-options.html`

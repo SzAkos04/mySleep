@@ -7,12 +7,14 @@ reminders. This plan moves all of that into the native app, one step at a time, 
 frontend can be deleted. Each step is small, starts with a failing test, and ships on its own;
 the web app keeps working until the last phase.
 
-## Where it stands (reviewed 2026-11-30)
+## Where it stands (reviewed 2026-12-07)
 
-Every step below is done on `dev`; the table is the order they were done in. Open, none of it code:
+Every step below is done, and `dev` was merged into `main` on 2026-12-02 (`main` = `dev` at this review;
+the live `/api/health` answers). The table is the order they were done in. Open, none of it code:
 - phone checks: that a local notification scheduled by an app whose signature has run out still arrives
-  (3.2, 3.3), and that `scripts/pair.sh` works against the deployed server (4.1, needs the deploy);
-- the merge of `dev` into `main` and the deploy, when the user says so (5.2 removes the web's routes there);
+  (3.2, 3.3), and that `scripts/pair.sh` works against the deployed server (4.1);
+- the three open questions at the end (pairing link confirms nothing, a corrected night's `bed`, Reduce
+  Motion): each waits for the user's decision;
 - done 2026-11-23 (the user's decision: the app was slow): the night rules are Swift in NightKit, the state is a
   typed `NightState`; JavaScriptCore, `shared/`, `rules.js` and `golden.json` are gone, and the iPhone build
   needs no Node. Before, the whole 2 MB state crossed into JavaScriptCore on every call (6-13 ms a screen on the
@@ -198,7 +200,7 @@ reinstall, so this is rare.
   an unknown one.
 - Settings, when the token is refused: "Pairing lost: run scripts/pair.sh on the Mac".
 
-## Phase 5: retire the web *(done on `dev` 2026-10-30, merged and deployed only when the user says)*
+## Phase 5: retire the web *(done on `dev` 2026-10-30, merged into `main` 2026-12-02)*
 *(`frontend/` is gone; the rules and their tests are `shared/`; the API has no dependencies and none of the web's routes; the nginx image only proxies; `scripts/test.sh`, CI, `dev-local.sh`, the docs follow. Not done: the one-week trial of 5.1 and a clean first night on the phone, which the user decided to skip.)*
 
 

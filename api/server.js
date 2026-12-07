@@ -1,7 +1,8 @@
 /* mySleep API: what mySleep Night, the iPhone app, needs of a server: its nights and settings in a
    folder per profile (sync), its night logs, and the device token that pairs it. node:http, JSON
-   files in DATA_DIR, no framework. A profile is made on the server (scripts/dev-session.mjs
-   --create) and the app is paired by scripts/pair.mjs; there is no sign-in page. */
+   files in DATA_DIR, no framework. A profile is made by the operator (scripts/pair.mjs
+   --create, or dev-session.mjs --create on a local data dir) and the app is paired by scripts/pair.mjs;
+   there is no sign-in page. */
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
