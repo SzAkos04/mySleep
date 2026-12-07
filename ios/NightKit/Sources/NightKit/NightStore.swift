@@ -95,6 +95,8 @@ public final class NightStore {
       if seen.contains(key) { continue }
       if let log = try? Data(contentsOf: url) { takeIn(log: log, now: now) }
     }
+    // nothing new: no save (it is the whole state, on the main thread, at every sync)
+    guard there != seen else { return }
     // remembered only once the nights are saved: else the app opened again would skip the log for good
     do { try save(); seen = there } catch {}
   }

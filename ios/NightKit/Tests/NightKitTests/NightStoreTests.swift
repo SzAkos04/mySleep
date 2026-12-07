@@ -261,6 +261,19 @@ import Foundation
     #expect(NightStore.load(from: f.url, now: t0).state.nights.count == 1)
   }
 
+  // the app looks for logs at every sync (a minute apart while open): with nothing new it does not
+  // write the whole state (2 MB a year) on the main thread again
+  @Test func noNewLogNoSave() throws {
+    let f = try Folder(); defer { try? FileManager.default.removeItem(at: f.dir) }
+    try logData(Fixtures.shortLog()).write(to: f.logs.appendingPathComponent("2026-10-29_1.json"))
+    var seen = Set<String>(), saves = 0
+    let s = NightStore.load(from: f.url, now: t0)
+    s.takeInLogs(in: f.logs, seen: &seen, now: t0) { saves += 1 }
+    s.takeInLogs(in: f.logs, seen: &seen, now: t0) { saves += 1 }
+    #expect(saves == 1)
+    #expect(s.state.nights.count == 1)
+  }
+
   // the alarm kept in UserDefaults before the settings synced: its keys go only once it is saved
   @Test func theOldAlarmIsForgottenOnlyOnceSaved() throws {
     let f = try Folder(); defer { try? FileManager.default.removeItem(at: f.dir) }
