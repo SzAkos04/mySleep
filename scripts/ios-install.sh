@@ -22,6 +22,12 @@ if [ -z "${DEVICE:-}" ]; then
   rm -f "$j"
 fi
 [ -n "$DEVICE" ] || { echo "No iPhone found: connect it with a cable (the first time), unlock it, and trust this Mac."; exit 1; }
+# Xcode signed out of the Apple ID cannot sign (14 Dec 2026: "No Accounts", the app stopped): say so
+# before anything is moved aside, not after a build
+if defaults read com.apple.dt.Xcode DVTDeveloperAccountManagerAppleIDLists 2>/dev/null | tr -d ' \n' | grep -q '"IDE.Identifiers.Prod"=();'; then
+  echo "Xcode has no Apple ID: Xcode › Settings › Accounts › + › Apple ID, sign in, then run this again."
+  exit 1
+fi
 
 # A plain run is a rebuild: Xcode reuses its cached profile, so the expiry does not move. RENEW=1 (the
 # weekly scheduled run) moves this app's profiles aside (not deleted) so -allowProvisioningUpdates gets
