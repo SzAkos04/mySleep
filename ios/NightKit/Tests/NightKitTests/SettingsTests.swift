@@ -57,6 +57,15 @@ import Foundation
     #expect(sent.contains("\"kind\":\"settings\"") && sent.contains("07:30"))
   }
 
+  @Test func aSettingsRecordWithAFieldOfAnotherTypeDoesNotStopTheSync() async throws {
+    // the record is outside data: one field of the wrong type failed the whole answer, every sync after it
+    let st = store()
+    let reply = #"{"rev":2,"changes":[{"kind":"settings","id":"main","ts":500,"data":{"wake":"06:00","alarm":"yes","remind":1,"tz":null}},{"kind":"night","id":"2026-11-01","ts":400,"data":{"id":"2026-11-01","bed":1}}]}"#
+    let r = await st.sync(now: t0) { _ in (200, Data(reply.utf8)) }
+    #expect(r == .synced && st.state.rev == 2 && st.state.nights["2026-11-01"] != nil)
+    #expect(st.settings.wake == "06:00" && st.settings.alarm == true && st.settings.remind == true && st.settings.ts == 500)
+  }
+
   @Test func theSleepLinkSetsTonightsAlarm() throws {
     let st = store()
     st.saveAlarm(AlarmSettings(on: false, smart: false, hour: 8, minute: 5), now: t0)

@@ -11,13 +11,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
   enum CodingKeys: String, CodingKey { case alarm, smart, remind, wake, bedtime, tz, ts }
   public init() {}
   public init(from d: Decoder) throws {
+    // a synced record is outside data: a field of another type is the default, never a sync that fails
     let c = try d.container(keyedBy: CodingKeys.self), base = AppSettings()
-    alarm = try c.decodeIfPresent(Bool.self, forKey: .alarm) ?? base.alarm
-    smart = try c.decodeIfPresent(Bool.self, forKey: .smart) ?? base.smart
-    remind = try c.decodeIfPresent(Bool.self, forKey: .remind) ?? base.remind
-    wake = try c.decodeIfPresent(String.self, forKey: .wake) ?? base.wake
-    bedtime = try c.decodeIfPresent(String.self, forKey: .bedtime) ?? base.bedtime
-    tz = try c.decodeIfPresent(String.self, forKey: .tz) ?? base.tz
+    func take<T: Decodable>(_ k: CodingKeys) -> T? { (try? c.decodeIfPresent(T.self, forKey: k)) ?? nil }
+    alarm = take(.alarm) ?? base.alarm
+    smart = take(.smart) ?? base.smart
+    remind = take(.remind) ?? base.remind
+    wake = take(.wake) ?? base.wake
+    bedtime = take(.bedtime) ?? base.bedtime
+    tz = take(.tz) ?? base.tz
     ts = Int64((try? c.decodeIfPresent(Double.self, forKey: .ts)) ?? 0)
   }
 
