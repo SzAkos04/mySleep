@@ -18,7 +18,7 @@ struct Synth {
     f = Readings(db: db, low: .init(repeating: 0.3, count: n), mid: .init(repeating: 0.3, count: n), vr: .init(repeating: 1, count: n), at: .init(repeating: 1, count: n))
   }
   struct Sound { var db = 45.0, low = 0.3, mid = 0.3, vr = 1.0, at = 2.0 }
-  // traits as shared/scripts/replay.mjs measured them (SOUND_ANALYSIS.md)
+  // traits as `night-tool replay` measured them (then shared/scripts/replay.mjs; SOUND_ANALYSIS.md)
   static let snore = Sound(db: 48, low: 0.57, mid: 0.33, vr: 9.7, at: 14), talk = Sound(db: 44, low: 0.45, mid: 0.4, vr: 13, at: 32)
   static let cough = Sound(db: 55, low: 0.17, mid: 0.66, vr: 13.6, at: 38)
   mutating func burst(_ s: Int, _ len: Int, _ o: Sound = Sound()) {

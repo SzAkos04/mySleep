@@ -7,10 +7,11 @@ reminders. This plan moves all of that into the native app, one step at a time, 
 frontend can be deleted. Each step is small, starts with a failing test, and ships on its own;
 the web app keeps working until the last phase.
 
-## Where it stands (reviewed 2026-12-07)
+## Where it stands (reviewed 2026-12-14)
 
-Every step below is done, and `dev` was merged into `main` on 2026-12-02 (`main` = `dev` at this review;
-the live `/api/health` answers). The table is the order they were done in. Open, none of it code:
+Every step below is done, and `dev` was merged into `main` on 2026-12-02. Since then `dev` has fixes only
+(no save when no new night log; a settings record with a field of another type no longer fails every
+sync, `SettingsTests`), waiting for the next merge. The table is the order they were done in. Open, none of it code:
 - phone checks: that a local notification scheduled by an app whose signature has run out still arrives
   (3.2, 3.3), and that `scripts/pair.sh` works against the deployed server (4.1);
 - the three open questions at the end (pairing link confirms nothing, a corrected night's `bed`, Reduce
@@ -221,7 +222,7 @@ the server's, both reminders arriving, a reinstall keeping pairing and nights.
 `scripts/test.sh` runs shared, api and iOS tests; CLAUDE.md and MVP.md describe one native app
 and a server.
 
-## Open questions (2026-11-30; the unreadable state file is done, above)
+## Open questions (2026-11-30, still open 2026-12-14; the unreadable state file is done, above)
 
 - **Pairing link confirms nothing.** `onOpenURL` pairs and syncs at once. A hostile link would send the
   nights to another server, or replace a working pairing. Fix: an alert "Pair with <host>?" before
